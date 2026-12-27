@@ -17,6 +17,7 @@ export class SpessaEngine implements AudioEngine {
   readonly cargas: CargaInstrumento[] = [];
   private synth?: WorkletSynthesizer | WorkerSynthesizer;
   private worker?: Worker;
+  private elemento?: HTMLAudioElement;
   private pendientes = new Map<Instrumento, Promise<void>>();
 
   /** Construir dentro de un gesto del usuario: así el AudioContext nace habilitado. */
@@ -27,7 +28,14 @@ export class SpessaEngine implements AudioEngine {
     });
     this.salida = this.contexto.createGain();
     this.maestro = this.contexto.createGain();
-    this.salida.connect(this.maestro).connect(this.contexto.destination);
+    this.salida.connect(this.maestro);
+    if (cfg.salida === "stream") {
+      const destino = this.contexto.createMediaStreamDestination();
+      this.maestro.connect(destino);
+      this.elemento = new Audio();
+      this.elemento.srcObject = destino.stream;
+      void this.elemento.play().catch(() => { this.estado = "error"; });
+    } else this.maestro.connect(this.contexto.destination);
   }
 
   get voces(): number { return this.synth?.voiceCount ?? 0; }
@@ -101,12 +109,14 @@ export class SpessaEngine implements AudioEngine {
     if (this.contexto.state === "closed") return false;
     // resume() puede quedar pendiente para siempre si el sistema retiene el audio.
     await Promise.race([this.contexto.resume().catch(() => {}), new Promise((r) => setTimeout(r, 1500))]);
+    if (this.elemento?.paused) await this.elemento.play().catch(() => {});
     const antes = this.contexto.currentTime;
     await new Promise((r) => setTimeout(r, 300));
     return this.contexto.currentTime > antes;
   }
 
   async cerrar(): Promise<void> {
+    if (this.elemento) { this.elemento.pause(); this.elemento.srcObject = null; }
     this.synth?.destroy();
     this.worker?.terminate();
     if (this.contexto.state !== "closed") await this.contexto.close();

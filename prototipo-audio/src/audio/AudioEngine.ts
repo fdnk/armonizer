@@ -18,6 +18,8 @@ export interface ConfigAudio {
   /** Bloques de 128 muestras en cola; solo afecta al backend "worker". */
   colaWorker: number;
   efectos: boolean;
+  /** "stream" sale por un elemento de audio: en Android puede usar otro camino, con otra demora. */
+  salida: "directa" | "stream";
 }
 
 export interface CargaInstrumento {

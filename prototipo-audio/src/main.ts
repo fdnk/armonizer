@@ -39,6 +39,7 @@ function leerConfig(): ConfigAudio {
     backend: v("backend") as Backend, banco: v("banco") as Banco, formato: v("formato") as Formato,
     latencyHint: Number(h) ? Number(h) : (h as AudioContextLatencyCategory),
     sampleRate: v("sr") ? Number(v("sr")) : null, colaWorker: Number(v("cola")), efectos: v("efectos") === "si",
+    salida: v("salida") as ConfigAudio["salida"],
   };
 }
 
@@ -73,7 +74,7 @@ async function iniciar(cfg: ConfigAudio = leerConfig()): Promise<void> {
     boton.textContent = "Reiniciar con esta configuración";
     const c = nuevo.contexto;
     registrar(`INICIO ${cfg.backend} · ${cfg.banco} ${cfg.banco === "musescore" ? "sf3" : cfg.formato} · buffer ${cfg.latencyHint}` +
-      `${cfg.backend === "worker" ? ` · cola ${cfg.colaWorker}` : ""} · efectos ${cfg.efectos ? "sí" : "no"} · ${c.sampleRate} Hz · listo en ${f(listoMs, 0)} ms` +
+      `${cfg.backend === "worker" ? ` · cola ${cfg.colaWorker}` : ""} · efectos ${cfg.efectos ? "sí" : "no"} · salida ${cfg.salida} · ${c.sampleRate} Hz · listo en ${f(listoMs, 0)} ms` +
       ` · baseLatency ${f(c.baseLatency * 1000)} ms · outputLatency ${f(c.outputLatency * 1000)} ms (estimaciones del navegador)`);
     // El resto se carga después, para no demorar la primera nota.
     for (const [i] of INSTRUMENTOS) await nuevo.cargarInstrumento(i);
@@ -165,8 +166,10 @@ function vigilar(): () => { texto: string; limpio: boolean } {
   return () => {
     const atraso = performance.now() - p0 - (c.currentTime - c0) * 1000;
     const s1 = statsNavegador(), e1 = s1?.underrunEvents ?? s1?.fallbackFramesEvents;
-    const limpio = conteo.cortes === 0 && (e0 === undefined || e1 === undefined ? atraso < 100 : e1 === e0);
-    return { limpio, texto: `silencios indebidos ${conteo.cortes} (${conteo.ceros} de ${conteo.bloques} bloques) · atraso del reloj de audio ${f(atraso, 0)} ms · ` +
+    // Si el reloj de audio se adelanta, el navegador consume más sonido del que suena: también es una falla.
+    const ritmo = ((c.currentTime - c0) * 1000) / (performance.now() - p0);
+    const limpio = conteo.cortes === 0 && Math.abs(ritmo - 1) < 0.05 && (e0 === undefined || e1 === e0);
+    return { limpio, texto: `${Math.abs(ritmo - 1) < 0.05 ? "" : `RELOJ FUERA DE RITMO (${f(ritmo * 100, 0)} %) · `}silencios indebidos ${conteo.cortes} (${conteo.ceros} de ${conteo.bloques} bloques) · atraso del reloj de audio ${f(atraso, 0)} ms · ` +
       `cortes informados por el navegador ${e0 === undefined || e1 === undefined ? "no disponible" : e1 - e0} · pico antes del volumen ${f(conteo.pico, 2)}${conteo.pico > 1 ? " (SATURA)" : ""}` };
   };
 }
@@ -260,44 +263,64 @@ async function demoraInterna(): Promise<void> {
   registrar(`C1 demora interna (evento → señal digital, ${instrumento}): mediana ${f(mediana(v))} ms · mín ${f(Math.min(...v))} · máx ${f(Math.max(...v))} · n=${v.length}. No incluye pantalla ni salida.`);
 }
 
-/** Abre el motor con cada tamaño de buffer y busca cortes con carga musical normal. */
+/** Abre el motor con cada opción, descarta las que fallan y mide el resto por parlante y micrófono. */
 async function compararBuffers(): Promise<void> {
   const original = leerConfig();
+  const ms = (n: number): [string, Partial<ConfigAudio>] => [`${n} ms`, { latencyHint: n / 1000 }];
   const casos: [string, Partial<ConfigAudio>][] = [
-    ["interactive", { latencyHint: "interactive" }], ["1 ms", { latencyHint: 0.001 }], ["10 ms", { latencyHint: 0.01 }],
-    ["20 ms", { latencyHint: 0.02 }], ["40 ms", { latencyHint: 0.04 }], ["1 ms a 44100 Hz", { latencyHint: 0.001, sampleRate: 44100 }],
+    ["interactive", { latencyHint: "interactive" }], ms(1), ms(2), ms(3), ms(4), ms(5), ms(6), ms(8),
+    ["interactive por elemento de audio", { latencyHint: "interactive", salida: "stream" }],
+    ["interactive a 44100 Hz", { latencyHint: "interactive", sampleRate: 44100 }],
   ];
-  let mejor: { nombre: string; cfg: ConfigAudio; salida: number } | null = null;
-  for (const [nombre, cambio] of casos) {
-    const cfg: ConfigAudio = { ...original, sampleRate: null, ...cambio };
-    await iniciar(cfg);
-    const m = motor;
-    if (!m) { registrar(`C0 ${nombre}: no arrancó`); continue; }
-    await m.elegirInstrumento("organo", "armonia");
-    [36, 48, 52, 55].forEach((n) => m.notaOn("armonia", n, 60));
-    await espera(1200); // deja pasar los cortes propios del arranque
-    const fin = vigilar();
-    for (let i = 0; i < 30; i++) { const n = 60 + ((i * 7) % 24); m.notaOn("melodia", n); await espera(130); m.notaOff("melodia", n); }
-    const c = m.contexto, r = fin();
-    if (r.limpio && (!mejor || c.outputLatency < mejor.salida - 0.003)) mejor = { nombre, cfg, salida: c.outputLatency };
-    registrar(`C0 pedido ${nombre} → ${c.sampleRate} Hz · base ${f(c.baseLatency * 1000)} ms · salida ${f(c.outputLatency * 1000)} ms · ${r.texto}`);
-    m.detenerTodo(true);
-  }
-  registrar(mejor ? `C0 RESULTADO: la menor demora sin cortes fue "${mejor.nombre}" (salida estimada ${f(mejor.salida * 1000)} ms). Queda activa.` : "C0 RESULTADO: todas las opciones tuvieron cortes. Vuelve la configuración anterior.");
+  let mejor: { nombre: string; cfg: ConfigAudio; valor: number } | null = null, flujo: MediaStream | null = null;
+  try { flujo = await pedirMic(); } catch { registrar("C0 sin micrófono: se usa la estimación del navegador"); }
+  try {
+    for (const [nombre, cambio] of casos) {
+      const cfg: ConfigAudio = { ...original, sampleRate: null, salida: "directa", ...cambio };
+      await iniciar(cfg);
+      const m = motor;
+      if (!m) { registrar(`C0 ${nombre}: no arrancó`); continue; }
+      await m.elegirInstrumento("organo");
+      [36, 48, 52, 55].forEach((n) => m.notaOn("armonia", n, 60));
+      await espera(900); // deja pasar los cortes propios del arranque
+      const fin = vigilar();
+      for (let i = 0; i < 16; i++) { const n = 60 + ((i * 7) % 24); m.notaOn("melodia", n); await espera(130); m.notaOff("melodia", n); }
+      const r = fin(), c = m.contexto;
+      m.detenerTodo(true);
+      let ida: number[] = [];
+      if (r.limpio && flujo) {
+        const { nodo, cerrar } = conectarMic(m, flujo);
+        try { await espera(700); ida = await medirIda(m, nodo, 4); } finally { cerrar(); }
+      }
+      // Solo vale si las lecturas coinciden entre sí; una dispersa suele ser ruido del ambiente.
+      const centro = mediana(ida) ?? 0;
+      const real = ida.filter((x) => Math.abs(x - centro) < 30).length >= 3 ? centro : null;
+      const valor = flujo ? real : c.outputLatency * 1000;
+      if (r.limpio && valor !== null && (!mejor || valor < mejor.valor - 3)) mejor = { nombre, cfg, valor };
+      registrar(`C0 ${nombre} → ${c.sampleRate} Hz · base ${f(c.baseLatency * 1000)} ms · salida estimada ${f(c.outputLatency * 1000)} ms · ` +
+        `${r.limpio ? (real === null ? "ida y vuelta sin lectura" : `IDA Y VUELTA ${f(real, 0)} ms (${ida.map((x) => f(x, 0)).join(", ")})`) : "DESCARTADA"} · ${r.texto}`);
+    }
+  } finally { flujo?.getTracks().forEach((t) => t.stop()); }
+  registrar(mejor ? `C0 RESULTADO: la mejor fue "${mejor.nombre}" (${f(mejor.valor, 0)} ms). Queda activa.` : "C0 RESULTADO: ninguna opción sirvió. Vuelve la configuración anterior.");
   const final = mejor?.cfg ?? original;
   $<HTMLSelectElement>("hint").value = String(final.latencyHint);
   $<HTMLSelectElement>("sr").value = final.sampleRate ? String(final.sampleRate) : "";
+  $<HTMLSelectElement>("salida").value = final.salida;
   await iniciar(final);
 }
 
-let mic: { flujo: MediaStream; nodo: AudioWorkletNode; fuente: MediaStreamAudioSourceNode } | null = null;
+const pedirMic = () => navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
+function conectarMic(m: AudioEngine, flujo: MediaStream): { nodo: AudioWorkletNode; cerrar: () => void } {
+  const fuente = m.contexto.createMediaStreamSource(flujo), nodo = new AudioWorkletNode(m.contexto, "sonda");
+  fuente.connect(nodo); nodo.connect(m.contexto.destination); // la sonda no reenvía audio: no hay realimentación
+  return { nodo, cerrar: () => { fuente.disconnect(); nodo.disconnect(); } };
+}
+
+let mic: { flujo: MediaStream; cerrar: () => void } | null = null;
 async function abrirMic(): Promise<AudioWorkletNode> {
-  const flujo = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
-  const c = motor!.contexto;
-  const fuente = c.createMediaStreamSource(flujo);
-  const nodo = new AudioWorkletNode(c, "sonda");
-  fuente.connect(nodo); nodo.connect(c.destination); // la sonda no reenvía audio: no hay realimentación
-  mic = { flujo, nodo, fuente };
+  const flujo = await pedirMic(), c = motor!.contexto;
+  const { nodo, cerrar } = conectarMic(motor!, flujo);
+  mic = { flujo, cerrar };
   const a = flujo.getAudioTracks()[0]?.getSettings();
   registrar(`Micrófono abierto · cancelación de eco ${a?.echoCancellation ? "SÍ (puede alterar la medida)" : "no"} · outputLatency ahora ${f(c.outputLatency * 1000)} ms`);
   await espera(500);
@@ -305,26 +328,33 @@ async function abrirMic(): Promise<AudioWorkletNode> {
 }
 function cerrarMic(): void {
   mic?.flujo.getTracks().forEach((t) => t.stop());
-  mic?.fuente.disconnect(); mic?.nodo.disconnect();
+  mic?.cerrar();
   mic = null;
 }
 
+/** Demora entre la señal digital y su llegada por el micrófono, en milisegundos. */
+async function medirIda(m: AudioEngine, nodo: AudioWorkletNode, veces: number): Promise<number[]> {
+  const v: number[] = [], sr = m.contexto.sampleRate;
+  for (let i = 0; i < veces; i++) {
+    const dig = capturar(sonda!, 1100);
+    const aire = capturar(nodo, 1100, () => setTimeout(() => m.notaOn("melodia", NOTA_PRUEBA, 120), 200));
+    const [d, a] = await Promise.all([dig, aire]);
+    m.notaOff("melodia", NOTA_PRUEBA);
+    m.detenerTodo(true);
+    const td = inicioDeTono(d.datos, sr, HZ_PRUEBA), ta = inicioDeTono(a.datos, sr, HZ_PRUEBA);
+    if (td !== null && ta !== null && a.inicio + ta > d.inicio + td) v.push((a.inicio + ta - d.inicio - td) * 1000);
+    await espera(200);
+  }
+  return v;
+}
+
 async function idaYVuelta(): Promise<void> {
-  const m = motor!, v: number[] = [];
+  const m = motor!;
+  let v: number[] = [];
   try {
     const nodo = await abrirMic();
     m.detenerTodo(true);
-    for (let i = 0; i < 8; i++) {
-      const dig = capturar(sonda!, 900);
-      const aire = capturar(nodo, 900, () => setTimeout(() => m.notaOn("melodia", NOTA_PRUEBA, 120), 250));
-      const [d, a] = await Promise.all([dig, aire]);
-      m.notaOff("melodia", NOTA_PRUEBA);
-      m.detenerTodo(true);
-      const sr = m.contexto.sampleRate;
-      const td = inicioDeTono(d.datos, sr, HZ_PRUEBA), ta = inicioDeTono(a.datos, sr, HZ_PRUEBA);
-      if (td !== null && ta !== null && a.inicio + ta > d.inicio + td) v.push((a.inicio + ta - d.inicio - td) * 1000);
-      await espera(200);
-    }
+    v = await medirIda(m, nodo, 8);
   } finally { cerrarMic(); }
   registrar(v.length >= 3
     ? `C3 ida y vuelta (señal digital → parlante → micrófono): mediana ${f(mediana(v), 0)} ms · mín ${f(Math.min(...v), 0)} · máx ${f(Math.max(...v), 0)} · n=${v.length}. Incluye la entrada del micrófono: la salida sola es menor.`

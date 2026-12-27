@@ -1,9 +1,14 @@
-Componentes incluidos en la app de prueba
+Armonizer usa estos componentes:
+
+SpessaSynth (Apache-2.0): LICENCIA-spessasynth.txt
+GeneralUser GS, de S. Christian Collins: bancos/generaluser/LICENCIA.txt
+React (MIT), Copyright (c) Meta Platforms, Inc. and affiliates: https://github.com/facebook/react/blob/main/LICENSE
+Gabarito (SIL Open Font License 1.1): https://github.com/naipefoundry/gabarito/blob/main/OFL.txt
+
+La app para Android incluye además:
 
 Oboe 1.11.2 (Google), Apache-2.0: https://github.com/google/oboe/blob/main/LICENSE
 AndroidX WebKit 1.18.0, Apache-2.0: https://www.apache.org/licenses/LICENSE-2.0
-SpessaSynth, Apache-2.0: ver LICENCIA-spessasynth.txt
-GeneralUser GS: ver bancos/generaluser
 
 TinySoundFont (commit a3621a19):
    LICENSE (MIT)

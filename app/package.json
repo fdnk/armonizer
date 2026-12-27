@@ -1,0 +1,29 @@
+{
+  "name": "armonizer",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "recursos": "node scripts/copiar-recursos.mjs",
+    "dev": "npm run recursos && vite",
+    "typecheck": "tsc --noEmit",
+    "test": "node --test pruebas/*.test.ts",
+    "build": "npm run recursos && tsc --noEmit && vite build && node scripts/lista-offline.mjs",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "@fontsource-variable/gabarito": "6.0.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "spessasynth_core": "4.4.16",
+    "spessasynth_lib": "4.4.13"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "@types/react": "19.3.4",
+    "@types/react-dom": "19.3.0",
+    "@vitejs/plugin-react": "6.4.0",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6"
+  }
+}

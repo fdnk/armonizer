@@ -1,0 +1,105 @@
+import { type KeyboardEvent, type PointerEvent, type ReactNode, useRef } from "react";
+import { type Acorde, type Papel, SIMBOLO } from "../core/acordes.ts";
+import { type Clase, type Nombre, type Notacion, texto } from "../core/notas.ts";
+import { type Tonalidad, distancias, grado } from "../core/tonalidad.ts";
+
+const C = 200, R_NOTA = 162, R_ACORDE = 101;
+const punto = (i: number, r: number): [number, number] => {
+  const a = ((i * 30 - 90) * Math.PI) / 180;
+  return [C + r * Math.cos(a), C + r * Math.sin(a)];
+};
+const trazo = (is: readonly number[], r: number): string => is.map((i) => punto(i, r).map((v) => v.toFixed(1)).join(",")).join(" ");
+const DOCE = Array.from({ length: 12 }, (_, i) => i);
+const ROMANOS = ["I", "II", "III", "IV", "V", "VI", "VII"];
+const MARCA: Record<Papel, string> = { fundamental: "F", tercera: "3ª", quinta: "5ª" };
+
+/** Zona que se puede apretar con varios dedos, con el mouse o con el teclado. */
+function Tecla(p: { i: number; r: number; clase: string; nombre: string; datos: Record<`data-${string}`, number>; apretada: boolean; alApretar(): void; alSoltar(): void; children: ReactNode }) {
+  const dedos = useRef(new Set<number>());
+  const [x, y] = punto(p.i, p.r);
+  const soltar = (e: PointerEvent) => { if (dedos.current.delete(e.pointerId)) p.alSoltar(); };
+  const tecla = (e: KeyboardEvent, accion: () => void) => {
+    if (e.key !== "Enter" && e.key !== " ") return;
+    e.preventDefault();
+    if (!e.repeat) accion();
+  };
+  return (
+    <g className={p.clase} transform={`translate(${x.toFixed(1)} ${y.toFixed(1)})`} {...p.datos} role="button" tabIndex={0} aria-label={p.nombre} aria-pressed={p.apretada}
+      onPointerDown={(e) => {
+        if (e.button !== 0) return;
+        p.alApretar(); // primero el sonido
+        dedos.current.add(e.pointerId);
+        e.currentTarget.setPointerCapture(e.pointerId);
+      }}
+      onPointerUp={soltar} onPointerCancel={soltar} onLostPointerCapture={soltar}
+      onKeyDown={(e) => tecla(e, p.alApretar)} onKeyUp={(e) => tecla(e, p.alSoltar)}>
+      {p.children}
+    </g>
+  );
+}
+
+export interface PropsPoligono {
+  tonalidad: Tonalidad;
+  /** Semitonos acumulados sin reducir: así la figura gira siempre hacia el lado pedido. */
+  giro: number;
+  /** Tonalidad elegida, antes de girar. Al cambiarla, la figura se redibuja sin animación. */
+  base: Tonalidad;
+  nombres: readonly Nombre[];
+  notacion: Notacion;
+  /** null en modo melodía. */
+  acordes: readonly Acorde[] | null;
+  acorde: Acorde | null;
+  sonando: ReadonlySet<Clase>;
+  centro: { grande: string; chico: string };
+  tocarNota(c: Clase): void; soltarNota(c: Clase): void;
+  tocarAcorde(c: Clase): void; soltarAcorde(c: Clase): void;
+}
+
+export function Poligono(p: PropsPoligono) {
+  const angulo = (p.base.tonica + p.giro) * 30;
+  const grande = p.acordes ? 29 : 33;
+  return (
+    <svg className="poligono" viewBox="0 0 400 400" role="group" aria-label="Las doce notas">
+      <polygon className="cromatico" points={trazo(DOCE, R_NOTA)} />
+      <g key={`${p.base.tonica}${p.base.modo}`} className="figura" style={{ transform: `rotate(${angulo}deg)` }}>
+        <polygon points={trazo(distancias(p.tonalidad.modo), R_NOTA)} />
+      </g>
+      {p.acorde && <polygon key={p.acorde.raiz + p.acorde.calidad} className="triada" points={trazo(p.acorde.notas.map((n) => n.clase), R_NOTA)} />}
+      <g className="centro" aria-hidden="true">
+        <text y={p.centro.chico ? 196 : 208} x={C} style={{ fontSize: p.centro.grande.length > 6 ? 27 : p.centro.grande.length > 4 ? 33 : 42 }}>{p.centro.grande}</text>
+        <text y={222} x={C} className="chico">{p.centro.chico}</text>
+      </g>
+      {DOCE.map((c) => {
+        const g = grado(p.tonalidad, c), delAcorde = p.acorde?.notas.find((n) => n.clase === c);
+        const nombre = texto(delAcorde?.nombre ?? p.nombres[c]!, p.notacion);
+        const papel = delAcorde?.papel;
+        const descripcion = [nombre, g ? `grado ${ROMANOS[g - 1]}` : "fuera de la escala", papel && `${papel} del acorde`].filter(Boolean).join(", ");
+        return (
+          <Tecla key={c} i={c} datos={{ "data-nota": c }} r={R_NOTA} nombre={descripcion} apretada={p.sonando.has(c)}
+            clase={["nota", g ? "propia" : "ajena", papel, g === 1 && "tonica", p.sonando.has(c) && "suena"].filter(Boolean).join(" ")}
+            alApretar={() => p.tocarNota(c)} alSoltar={() => p.soltarNota(c)}>
+            <g className="ficha">
+              <circle className="onda" r={grande + 5} />
+              <circle className="cara" r={grande} />
+              <text y={g ? 3 : 7} className="nombre" style={{ fontSize: nombre.length > 4 ? 15 : nombre.length > 3 ? 18 : 21 }}>{nombre}</text>
+              {g && <text y={18} className="grado">{ROMANOS[g - 1]}</text>}
+              {papel && <g className="marca" transform={`translate(${grande * 0.72} ${-grande * 0.72})`}><circle r={11} /><text y={4}>{MARCA[papel]}</text></g>}
+            </g>
+          </Tecla>
+        );
+      })}
+      {p.acordes?.map((a) => {
+        const activo = p.acorde?.raiz === a.raiz;
+        return (
+          <Tecla key={`a${a.raiz}`} i={a.raiz} datos={{ "data-acorde": a.raiz }} r={R_ACORDE} apretada={activo}
+            nombre={`Acorde de ${texto(a.notas[0]!.nombre, p.notacion)} ${a.calidad}${a.grado ? "" : ", fuera de la escala"}`}
+            clase={["acorde", a.grado ? "propio" : "ajeno", activo && "activo"].filter(Boolean).join(" ")}
+            alApretar={() => p.tocarAcorde(a.raiz)} alSoltar={() => p.soltarAcorde(a.raiz)}>
+            <circle className="zona" r={26} /><circle className="cara" r={22} />
+            <text y={a.calidad === "disminuido" ? 14 : 9}>{SIMBOLO[a.calidad]}</text>
+          </Tecla>
+        );
+      })}
+    </svg>
+  );
+}

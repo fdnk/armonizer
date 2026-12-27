@@ -1,0 +1,6 @@
+node_modules/
+dist/
+# Copiados del prototipo y de spessasynth_lib por scripts/copiar-recursos.mjs
+public/bancos/
+public/spessasynth_processor.min.js
+public/LICENCIA-spessasynth.txt

@@ -2,7 +2,7 @@ name: APK de prueba
 on:
   push:
     branches: [main]
-    paths: ["prototipo-android/**", "prototipo-audio/**", ".github/workflows/android.yml", "!**/*.md"]
+    paths: ["app/**", "prototipo-android/**", "prototipo-audio/**", ".github/workflows/android.yml", "!**/*.md"]
   workflow_dispatch:
 concurrency: { group: android, cancel-in-progress: true }
 permissions: { contents: read }
@@ -22,9 +22,16 @@ jobs:
           npm run build
           mkdir -p ../prototipo-android/app/src/main/assets
           cp -r dist/. ../prototipo-android/app/src/main/assets/
-          cp ../prototipo-android/LICENCIAS.txt ../prototipo-android/app/src/main/assets/
           cd ../prototipo-android/app/src/main/assets
           rm -rf bancos/freepats bancos/musescore bancos/manifest.json index.html sw.js manifest.webmanifest
+          # La app va encima; hibrido.html queda como prueba de sonido.
+          cd "$GITHUB_WORKSPACE/app"
+          npm ci
+          npm test
+          npm run build
+          CHROME=google-chrome node pruebas/interfaz.mjs
+          cp -r dist/. ../prototipo-android/app/src/main/assets/
+          rm ../prototipo-android/app/src/main/assets/sw.js ../prototipo-android/app/src/main/assets/bancos/generaluser/*.sf3
       - uses: actions/cache@v6
         with: { path: ~/.android/debug.keystore, key: clave-depuracion-v1 }
       - name: Compilar el APK
@@ -52,10 +59,19 @@ jobs:
           set -e
           adb install armonizer-prueba.apk
           adb logcat -c
-          adb shell am start -W -n io.github.fdnk.armonizer.prueba/io.github.fdnk.armonizer.MainActivity --ez autoprueba true
+          adb shell am start -W -n io.github.fdnk.armonizer/.MainActivity --ez autoprueba true
           for i in $(seq 1 45); do adb logcat -d -s Armonizer:I | grep -q "AUTOPRUEBA FIN" && break; sleep 2; done
           adb exec-out screencap -p > captura.png
           adb logcat -d -s Armonizer:I AndroidRuntime:E DEBUG:F | tee registro.txt
+          # Ahora la app como la abre una persona.
+          adb shell am force-stop io.github.fdnk.armonizer
+          adb logcat -c
+          adb shell am start -W -n io.github.fdnk.armonizer/.MainActivity
+          sleep 5; adb exec-out screencap -p > app-1.png
+          TAM=$(adb shell wm size | grep -oE '[0-9]+x[0-9]+' | tail -1); W=${TAM%x*}; H=${TAM#*x}
+          adb shell input tap $((W/2)) $((H*825/1000)); sleep 4; adb exec-out screencap -p > app-2.png
+          adb logcat -d -s Armonizer:I AndroidRuntime:E DEBUG:F | tee registro-app.txt
+          ! grep -E "Uncaught|FATAL" registro-app.txt
           grep -q "AUTOPRUEBA FIN" registro.txt
           [ "$(grep -c "AUTOPRUEBA .*: bien" registro.txt)" = 4 ]
           grep -q "voces colgadas 0" registro.txt
@@ -69,7 +85,7 @@ jobs:
           script: bash probar.sh
       - uses: actions/upload-artifact@v7
         if: always()
-        with: { name: prueba-emulador, path: "captura.png\nregistro.txt", retention-days: 7 }
+        with: { name: prueba-emulador, path: "*.png\n*.txt", retention-days: 7 }
   publicar:
     needs: probar
     runs-on: ubuntu-24.04
@@ -79,5 +95,5 @@ jobs:
         with: { name: apk }
       - env: { GH_TOKEN: "${{ github.token }}", GH_REPO: "${{ github.repository }}" }
         run: |
-          gh release view apk-prueba >/dev/null 2>&1 || gh release create apk-prueba --prerelease --target "$GITHUB_SHA" --title "APK de prueba" --notes "Prototipo para comparar la demora del sonido nativo y del web. No es una versión final."
-          gh release upload apk-prueba armonizer-prueba.apk --clobber
+          gh release view android >/dev/null 2>&1 || gh release create android --prerelease --target "$GITHUB_SHA" --title "Armonizer para Android" --notes "Última versión compilada, con sonido nativo. Está en desarrollo."
+          mv armonizer-prueba.apk armonizer.apk && gh release upload android armonizer.apk --clobber

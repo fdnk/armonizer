@@ -5,7 +5,7 @@ android {
     compileSdk = 36
     ndkVersion = "27.3.13750724"
     defaultConfig {
-        applicationId = "io.github.fdnk.armonizer.prueba"
+        applicationId = "io.github.fdnk.armonizer"
         minSdk = 26
         targetSdk = 34
         versionCode = (System.getenv("GITHUB_RUN_NUMBER") ?: "1") as int

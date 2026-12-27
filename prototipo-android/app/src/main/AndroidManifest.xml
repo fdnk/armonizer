@@ -4,8 +4,8 @@
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
     <uses-feature android:name="android.hardware.microphone" android:required="false" />
-    <application android:label="Armonizer prueba" android:icon="@drawable/icono" android:allowBackup="false"
-        android:theme="@android:style/Theme.Material.NoActionBar">
+    <application android:label="Armonizer" android:icon="@mipmap/icono" android:allowBackup="false"
+        android:theme="@style/Armonizer">
         <activity android:name=".MainActivity" android:exported="true" android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|uiMode">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />

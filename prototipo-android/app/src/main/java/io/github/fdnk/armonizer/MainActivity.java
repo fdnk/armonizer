@@ -49,7 +49,10 @@ public class MainActivity extends Activity {
         web = new WebView(this);
         web.getSettings().setJavaScriptEnabled(true);
         web.getSettings().setMediaPlaybackRequiresUserGesture(false);
-        web.setBackgroundColor(0xFF14171C);
+        web.setBackgroundColor(0xFF1746D1);
+        web.setOverScrollMode(WebView.OVER_SCROLL_NEVER);
+        web.getSettings().setDomStorageEnabled(true); // preferencias
+        web.getSettings().setTextZoom(100); // la pantalla se diseña a medida del polígono
         web.setWebViewClient(new WebViewClient() {
             @Override public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest r) {
                 return cargador.shouldInterceptRequest(r.getUrl());
@@ -67,7 +70,7 @@ public class MainActivity extends Activity {
         });
         web.addJavascriptInterface(new Puente(), "MotorNativo");
         setContentView(web);
-        web.loadUrl(ORIGEN + "hibrido.html" + (getIntent().getBooleanExtra("autoprueba", false) ? "?autoprueba" : ""));
+        web.loadUrl(ORIGEN + (getIntent().getBooleanExtra("autoprueba", false) ? "hibrido.html?autoprueba" : "index.html"));
     }
 
     private void pedirMicrofono(PermissionRequest p) {
@@ -83,6 +86,15 @@ public class MainActivity extends Activity {
         pedidoMic = null;
         if (p == null) return;
         if (resultados.length > 0 && resultados[0] == PackageManager.PERMISSION_GRANTED) p.grant(p.getResources()); else p.deny();
+    }
+
+    /** Primero cierra el panel abierto, después vuelve de página y recién entonces sale. */
+    @SuppressWarnings("deprecation")
+    @Override public void onBackPressed() {
+        web.evaluateJavascript("window.armonizerAtras ? armonizerAtras() : false", r -> {
+            if ("true".equals(r)) return;
+            if (web.canGoBack()) web.goBack(); else finish();
+        });
     }
 
     @Override protected void onStart() { super.onStart(); if (usandoNativo) abrir(); }

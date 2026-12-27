@@ -1,0 +1,81 @@
+import { WorkletSynthesizer } from "spessasynth_lib";
+import type { Instrumento, Motor, Parte } from "./motor.ts";
+
+const PROGRAMA: Record<Instrumento, number> = { piano: 0, organo: 16, pad: 89, lead: 81 };
+const CANAL: Record<Parte, number> = { melodia: 0, armonia: 1 };
+
+const conLimite = <T>(p: Promise<T>, ms: number, que: string): Promise<T> =>
+  Promise.race([p, new Promise<T>((_, no) => setTimeout(() => no(new Error(`${que} tardó demasiado`)), ms))]);
+
+/** SpessaSynth en un AudioWorklet. Los bancos se descargan recién al iniciar. */
+export class MotorWeb implements Motor {
+  private ctx?: AudioContext;
+  private ganancia?: GainNode;
+  private synth?: WorkletSynthesizer;
+  private nivel = 0.8;
+  private bancos = new Map<Instrumento, Promise<void>>();
+  private pedido: Instrumento = "piano";
+
+  async iniciar(inicial: Instrumento): Promise<void> {
+    await this.cerrar(); // un reintento empieza de cero
+    const ctx = this.ctx = new AudioContext({ latencyHint: "interactive" });
+    void ctx.resume();
+    this.ganancia = new GainNode(ctx, { gain: this.nivel });
+    this.ganancia.connect(ctx.destination);
+    await ctx.audioWorklet.addModule(new URL("spessasynth_processor.min.js", document.baseURI));
+    this.synth = new WorkletSynthesizer(ctx, { eventsEnabled: false });
+    this.synth.connect(this.ganancia);
+    // El sintetizador recién queda listo cuando el hilo de audio corre y tiene un banco.
+    await conLimite(this.cargar(inicial), 60_000, "La descarga del sonido");
+    await conLimite(this.synth.isReady, 15_000, "El inicio del audio");
+    this.synth.setSystemParameter("voiceCap", 128);
+    await this.elegirInstrumento(inicial);
+    // Los demás llegan de fondo, para que cambiar de instrumento sea inmediato y funcione sin conexión.
+    for (const i of ["piano", "organo", "pad", "lead"] as const) void this.cargar(i).catch(() => {});
+  }
+
+  private cargar(i: Instrumento): Promise<void> {
+    let p = this.bancos.get(i);
+    if (!p) {
+      const synth = this.synth!;
+      p = (async () => {
+        const r = await fetch(new URL(`bancos/generaluser/${i}.sf3`, document.baseURI));
+        if (!r.ok) throw new Error(`No se pudo descargar el sonido (HTTP ${r.status})`);
+        await synth.soundBankManager.addSoundBank(await r.arrayBuffer(), i);
+      })();
+      this.bancos.set(i, p);
+      p.catch(() => this.bancos.delete(i)); // permite reintentar
+    }
+    return p;
+  }
+
+  async elegirInstrumento(i: Instrumento): Promise<void> {
+    this.pedido = i;
+    await this.cargar(i);
+    if (this.pedido !== i) return; // mientras cargaba se eligió otro
+    for (const c of Object.values(CANAL)) this.synth!.programChange(c, PROGRAMA[i]);
+  }
+  notaOn(parte: Parte, midi: number, intensidad: number): void { this.synth?.noteOn(CANAL[parte], midi, intensidad); }
+  notaOff(parte: Parte, midi: number): void { this.synth?.noteOff(CANAL[parte], midi); }
+  volumen(v: number): void {
+    this.nivel = v;
+    if (this.ctx) this.ganancia?.gain.setTargetAtTime(v, this.ctx.currentTime, 0.015);
+  }
+  detenerTodo(): void { this.synth?.stopAll(true); }
+
+  async reanudar(): Promise<boolean> {
+    const ctx = this.ctx;
+    if (!ctx || ctx.state === "closed") return false;
+    // resume() puede quedar pendiente para siempre si el sistema retiene el audio.
+    await Promise.race([ctx.resume().catch(() => {}), new Promise((r) => setTimeout(r, 1500))]);
+    const antes = ctx.currentTime;
+    await new Promise((r) => setTimeout(r, 300));
+    return ctx.currentTime > antes;
+  }
+  private async cerrar(): Promise<void> {
+    this.synth?.destroy();
+    this.synth = undefined;
+    this.bancos.clear();
+    if (this.ctx && this.ctx.state !== "closed") await this.ctx.close();
+  }
+}

@@ -1,0 +1,226 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Interprete } from "./audio/Interprete.ts";
+import { MotorNativo, hayMotorNativo } from "./audio/MotorNativo.ts";
+import { MotorWeb } from "./audio/MotorWeb.ts";
+import type { EstadoAudio, Instrumento } from "./audio/motor.ts";
+import { type Acorde, SIMBOLO, acordeSobre, armonizar, midiAcorde } from "./core/acordes.ts";
+import { type Clase, clase, texto } from "./core/notas.ts";
+import { type Modo, type Tonalidad, grado, midiMelodia, nombreTonica, nombres, transponer } from "./core/tonalidad.ts";
+import { type Preferencias, guardar, leer } from "./preferencias.ts";
+import { DIBUJOS, Hoja, Icono, Marca, Opciones } from "./ui/Piezas.tsx";
+import { Poligono } from "./ui/Poligono.tsx";
+
+const motor = hayMotorNativo ? new MotorNativo() : new MotorWeb();
+const interprete = new Interprete(motor);
+
+const INSTRUMENTOS: { valor: Instrumento; nombre: string }[] = [
+  { valor: "piano", nombre: "Piano" }, { valor: "organo", nombre: "Órgano" }, { valor: "pad", nombre: "Pad" }, { valor: "lead", nombre: "Lead" },
+];
+const ESTADO: Record<EstadoAudio, string> = {
+  "no-inicializado": "Sonido apagado", cargando: "Cargando sonido", listo: "Sonido listo", pausado: "Sonido en pausa", error: "Sin sonido",
+};
+const ORDINAL = ["primera", "segunda", "tercera", "cuarta", "quinta", "sexta", "séptima"];
+const ROMANOS = ["I", "II", "III", "IV", "V", "VI", "VII"];
+const signo = (n: number) => (n > 0 ? `+${n}` : n < 0 ? `−${-n}` : "0");
+
+type Aviso = { tipo: "inicio" } | { tipo: "nota"; clase: Clase } | { tipo: "acorde"; acorde: Acorde } | { tipo: "giro"; de: Tonalidad; semitonos: number };
+
+export function App() {
+  const [pref, setPref] = useState(leer);
+  const [giro, setGiro] = useState(0);
+  const [estado, setEstado] = useState<EstadoAudio>("no-inicializado");
+  const [error, setError] = useState("");
+  const [entrado, setEntrado] = useState(false);
+  const [hoja, setHoja] = useState<"tonalidad" | "ajustes" | null>(null);
+  const [acorde, setAcorde] = useState<Acorde | null>(null);
+  const [apretadas, setApretadas] = useState<readonly Clase[]>([]);
+  const [aviso, setAviso] = useState<Aviso>({ tipo: "inicio" });
+  /** Con qué midi empezó cada nota apretada: se suelta esa aunque la tonalidad haya cambiado. */
+  const midis = useRef(new Map<Clase, number[]>());
+
+  const { tonalidad: base, vista, notacion } = pref;
+  const tonalidad = useMemo(() => transponer(base, giro), [base, giro]);
+  const escritos = useMemo(() => nombres(tonalidad), [tonalidad]);
+  const acordes = useMemo(() => armonizar(tonalidad, pref.dominanteMayor), [tonalidad, pref.dominanteMayor]);
+  const nombrar = (t: Tonalidad) => `${texto(nombreTonica(t), notacion)} ${t.modo}`;
+  const nombrarAcorde = (a: Acorde) => {
+    const raiz = texto(a.notas[0]!.nombre, notacion);
+    return a.calidad === "mayor" ? raiz : a.calidad === "menor" ? `${raiz}${notacion === "latina" ? " m" : "m"}` : `${raiz}°`;
+  };
+  const cambiar = useCallback((c: Partial<Preferencias>) => setPref((p) => ({ ...p, ...c })), []);
+  useEffect(() => guardar(pref), [pref]);
+
+  // ——— Sonido ———
+  async function empezar() {
+    setEstado("cargando"); setError("");
+    try {
+      motor.volumen(pref.volumen);
+      await motor.iniciar(pref.instrumento);
+      motor.volumen(pref.volumen);
+      setEstado("listo"); setEntrado(true);
+    } catch (e) { setEstado("error"); setError(e instanceof Error ? e.message : String(e)); }
+  }
+  const soltarTodo = useCallback(() => { interprete.callar(); midis.current.clear(); setApretadas([]); setAcorde(null); }, []);
+  useEffect(() => {
+    if (!entrado) return;
+    const reanudar = async () => setEstado((await motor.reanudar()) ? "listo" : "pausado");
+    const alCambiar = () => { if (document.hidden) soltarTodo(); else void reanudar(); };
+    const alTocar = () => { if (estado === "pausado") void reanudar(); };
+    document.addEventListener("visibilitychange", alCambiar);
+    document.addEventListener("pointerdown", alTocar);
+    return () => { document.removeEventListener("visibilitychange", alCambiar); document.removeEventListener("pointerdown", alTocar); };
+  }, [entrado, estado, soltarTodo]);
+  async function elegirInstrumento(instrumento: Instrumento) {
+    interprete.sonarAcorde([]); setAcorde(null);
+    cambiar({ instrumento });
+    try { await motor.elegirInstrumento(instrumento); setEstado("listo"); setError(""); }
+    catch (e) { setEstado("error"); setError(e instanceof Error ? e.message : String(e)); }
+  }
+
+  // ——— Tocar ———
+  function tocarNota(c: Clase) {
+    const midi = midiMelodia(tonalidad, c);
+    interprete.tocar("melodia", midi);
+    midis.current.set(c, [...(midis.current.get(c) ?? []), midi]);
+    setApretadas((a) => [...a, c]);
+    setAviso({ tipo: "nota", clase: c });
+  }
+  function soltarNota(c: Clase) {
+    const midi = midis.current.get(c)?.shift();
+    if (midi === undefined) return;
+    interprete.soltar("melodia", midi);
+    setApretadas((a) => { const i = a.indexOf(c); return a.filter((_, k) => k !== i); });
+  }
+  function sonar(a: Acorde | null) {
+    interprete.sonarAcorde(a ? midiAcorde(a) : []);
+    setAcorde(a);
+    if (a) setAviso({ tipo: "acorde", acorde: a });
+  }
+  const tocarAcorde = (c: Clase) => sonar(pref.mantener && acorde?.raiz === c ? null : acordes[c]!);
+  const soltarAcorde = (c: Clase) => { if (!pref.mantener && acorde?.raiz === c) sonar(null); };
+
+  // ——— Tonalidad y transposición ———
+  function elegirTonalidad(t: Tonalidad) {
+    sonar(null); cambiar({ tonalidad: t }); setGiro(0); setAviso({ tipo: "inicio" });
+  }
+  function girar(semitonos: number) {
+    const nuevo = transponer(base, giro + semitonos);
+    // El acorde que suena se muda junto con la figura.
+    if (acorde) sonar(acordeSobre(nuevo, acorde.raiz + semitonos, pref.dominanteMayor));
+    setGiro(giro + semitonos);
+    setAviso({ tipo: "giro", de: base, semitonos: (giro + semitonos) % 12 });
+  }
+  function elegirDominante(dominanteMayor: boolean) {
+    cambiar({ dominanteMayor });
+    sonar(acordeSobre(tonalidad, tonalidad.tonica + 7, dominanteMayor));
+  }
+  function elegirVista(v: Preferencias["vista"]) {
+    if (v === "melodia") sonar(null);
+    cambiar({ vista: v }); setAviso({ tipo: "inicio" });
+  }
+
+  // El botón Atrás de Android cierra primero lo que esté abierto.
+  useEffect(() => {
+    (window as unknown as { armonizerAtras(): boolean }).armonizerAtras = () => { if (!hoja) return false; setHoja(null); return true; };
+  }, [hoja]);
+
+  const semitonos = giro % 12, armonia = vista === "armonia";
+  const ultima = apretadas.at(-1);
+  const centro = acorde ? { grande: nombrarAcorde(acorde), chico: acorde.calidad }
+    : ultima !== undefined ? { grande: texto(escritos[ultima]!, notacion), chico: grado(tonalidad, ultima) ? `grado ${ROMANOS[grado(tonalidad, ultima)! - 1]}` : "de paso" }
+    : { grande: texto(nombreTonica(tonalidad), notacion), chico: tonalidad.modo };
+  const quinto = acordeSobre(tonalidad, tonalidad.tonica + 7);
+
+  function explicacion() {
+    // Con un acorde sonando, cada nota de la melodía se explica en relación con él.
+    const melodia = aviso.tipo === "nota" && acorde ? aviso.clase : null;
+    if (aviso.tipo === "acorde" || (acorde && melodia !== null)) {
+      const a = aviso.tipo === "acorde" ? aviso.acorde : acorde!, comun = a.notas.find((n) => n.clase === melodia);
+      return (<>
+        <p className="notas-acorde">{a.notas.map((n) => <span key={n.papel} className={n.papel}><b>{texto(n.nombre, notacion)}</b> {n.papel}</span>)}</p>
+        <p>{melodia !== null ? <><b>{texto((comun?.nombre ?? escritos[melodia])!, notacion)}</b> {comun ? `es la ${comun.papel} del acorde.` : grado(tonalidad, melodia) ? "no está en el acorde: es nota de paso." : "no está en el acorde ni en la escala."}</>
+          : a.grado === null ? "Fuera de la escala: un acorde de color."
+          : a.dominanteMayor ? `Su tercera, ${texto(a.notas[1]!.nombre, notacion)}, empuja hacia ${texto(nombreTonica(tonalidad), notacion)}.`
+          : `Grado ${ROMANOS[a.grado - 1]} de ${nombrar(tonalidad)}, acorde ${a.calidad}.`}</p>
+      </>);
+    }
+    if (aviso.tipo === "nota") {
+      const g = grado(tonalidad, aviso.clase), n = texto(escritos[aviso.clase]!, notacion);
+      return <p>{g ? <><b>{n}</b> es la {ORDINAL[g - 1]} nota de {nombrar(tonalidad)}.</> : <><b>{n}</b> está fuera de la escala. Probala de paso, entre dos notas claras.</>}</p>;
+    }
+    if (aviso.tipo === "giro") {
+      return aviso.semitonos === 0 ? <p>La figura volvió a <b>{nombrar(aviso.de)}</b>.</p>
+        : <p>Giraste {signo(aviso.semitonos)}: <b>{nombrar(aviso.de)}</b> pasó a <b>{nombrar(tonalidad)}</b>. Las notas cambian, la figura es la misma.</p>;
+    }
+    return armonia
+      ? <p>Tocá un signo para oír su acorde: <b className="sg">{SIMBOLO.mayor}</b> mayor, <b className="sg">{SIMBOLO.menor}</b> menor, <b className="sg">{SIMBOLO.disminuido}</b> disminuido.</p>
+      : <p>Las notas claras forman la escala de <b>{nombrar(tonalidad)}</b>. Empezá por {texto(nombreTonica(tonalidad), notacion)} y seguí hacia la derecha.</p>;
+  }
+
+  return (<>
+    <main className="app" inert={!entrado}>
+      <header className="cabecera">
+        <Marca />
+        <Opciones titulo="Modo" clase="modo" valor={vista} alElegir={elegirVista} opciones={[{ valor: "melodia", texto: "Melodía" }, { valor: "armonia", texto: "Armonía" }]} />
+        <button type="button" className="redondo" aria-label="Ajustes" onClick={() => setHoja("ajustes")}><Icono d={DIBUJOS.ajustes} /></button>
+      </header>
+      <div className="tono">
+        <button type="button" className="elegir-tono" onClick={() => setHoja("tonalidad")}><small>Tonalidad</small><span>{nombrar(tonalidad)}<Icono d={DIBUJOS.abajo} /></span></button>
+        <div className="girar" role="group" aria-label="Transponer">
+          <button type="button" aria-label="Bajar un semitono" onClick={() => girar(-1)}><Icono d="M4 12a8 8 0 1 0 2.600-5.900L4 8.500M4 3.500v5h5" /></button>
+          <button type="button" className="cuanto" disabled={giro === 0} aria-label={giro === 0 ? "Sin transponer" : `Transpuesto ${signo(semitonos)} semitonos. Volver al inicio`} onClick={() => girar(-semitonos)}>
+            <small>{semitonos === 0 ? "Girar" : "Volver"}</small><span>{signo(semitonos)}</span></button>
+          <button type="button" aria-label="Subir un semitono" onClick={() => girar(1)}><Icono d="M20 12a8 8 0 1 1-2.600-5.900L20 8.500M20 3.500v5h-5" /></button>
+        </div>
+      </div>
+      <div className="escena">
+        <Poligono tonalidad={tonalidad} base={base} giro={giro} nombres={escritos} notacion={notacion} acordes={armonia ? acordes : null} acorde={acorde}
+          sonando={new Set(apretadas)} centro={centro} tocarNota={tocarNota} soltarNota={soltarNota} tocarAcorde={tocarAcorde} soltarAcorde={soltarAcorde} />
+      </div>
+      <div className="explica" aria-live="polite">{explicacion()}</div>
+      {armonia && <div className="opciones-armonia">
+        <button type="button" className="llave" role="switch" aria-label="Mantener acorde" aria-checked={pref.mantener} onClick={() => { sonar(null); cambiar({ mantener: !pref.mantener }); }}><i />Mantener</button>
+        {tonalidad.modo === "menor" && <div className="dominante"><span>Grado V</span>
+          <Opciones titulo={`Acorde de ${texto(quinto.notas[0]!.nombre, notacion)}`} valor={pref.dominanteMayor ? "mayor" : "menor"} alElegir={(v) => elegirDominante(v === "mayor")}
+            opciones={[{ valor: "menor", texto: SIMBOLO.menor, nombre: "Quinto grado menor" }, { valor: "mayor", texto: SIMBOLO.mayor, nombre: "Quinto grado mayor" }]} /></div>}
+      </div>}
+      <footer className="sonido">
+        <Opciones titulo="Instrumento" clase="instrumentos" valor={pref.instrumento} alElegir={(i) => void elegirInstrumento(i)}
+          opciones={INSTRUMENTOS.map((i) => ({ valor: i.valor, texto: <><Icono d={DIBUJOS[i.valor]} />{i.nombre}</> }))} />
+        <label className="volumen"><Icono d={DIBUJOS.volumen} /><span className="oculto">Volumen</span>
+          <input type="range" min="0" max="1" step="0.01" value={pref.volumen} style={{ "--v": `${pref.volumen * 100}%` } as React.CSSProperties}
+            onChange={(e) => { const volumen = Number(e.target.value); motor.volumen(volumen); cambiar({ volumen }); }} />
+          {estado === "error" ? <button type="button" className="estado error" title={error} onClick={() => void empezar()}>Reintentar</button>
+            : <span className={`estado ${estado}`}>{ESTADO[estado]}</span>}
+        </label>
+      </footer>
+    </main>
+
+    <Hoja titulo="Elegí una tonalidad" abierta={hoja === "tonalidad"} alCerrar={() => setHoja(null)}>
+      <Opciones<Modo> titulo="Modo de la escala" valor={tonalidad.modo} alElegir={(modo) => elegirTonalidad({ tonica: tonalidad.tonica, modo })}
+        opciones={[{ valor: "mayor", texto: "Mayor" }, { valor: "menor", texto: "Menor" }]} />
+      <div className="tonicas">{Array.from({ length: 12 }, (_, c) => (
+        <button key={c} type="button" aria-pressed={c === tonalidad.tonica} onClick={() => { elegirTonalidad({ tonica: clase(c), modo: tonalidad.modo }); setHoja(null); }}>
+          {texto(nombreTonica({ tonica: c, modo: tonalidad.modo }), notacion)}</button>))}
+      </div>
+      <p className="ayuda">Elegir una tonalidad cambia qué notas se iluminan. Para llevar la misma música a otra altura, usá los botones de girar.</p>
+    </Hoja>
+    <Hoja titulo="Ajustes" abierta={hoja === "ajustes"} alCerrar={() => setHoja(null)}>
+      <h3>Nombres de las notas</h3>
+      <Opciones titulo="Nombres de las notas" valor={notacion} alElegir={(v) => cambiar({ notacion: v })} opciones={[{ valor: "latina", texto: "Do Re Mi" }, { valor: "inglesa", texto: "C D E" }]} />
+      <h3>Signos de los acordes</h3>
+      <ul className="signos"><li><b>{SIMBOLO.mayor}</b> Mayor</li><li><b>{SIMBOLO.menor}</b> Menor</li><li><b>{SIMBOLO.disminuido}</b> Disminuido</li></ul>
+      <p className="ayuda">Acá el signo + quiere decir mayor. En muchos libros de música indica un acorde aumentado.</p>
+      <p className="creditos">Sonidos: GeneralUser GS, de S. Christian Collins. <a href="LICENCIAS.txt" target="_blank" rel="noreferrer">Licencias</a>{hayMotorNativo && <> · <a href="hibrido.html">Prueba de sonido</a></>}</p>
+    </Hoja>
+
+    {!entrado && <section className="bienvenida" aria-label="Bienvenida">
+      <Marca />
+      <div><h1>Armonizer</h1>
+        <p>Tocá las doce notas y mirá qué figura forman las escalas y los acordes.</p>
+        <button type="button" className="principal" disabled={estado === "cargando"} onClick={() => void empezar()}>{estado === "cargando" ? "Preparando el sonido…" : estado === "error" ? "Probar de nuevo" : "Empezar a tocar"}</button>
+        {estado === "error" && <p role="alert" className="fallo">No se pudo iniciar el sonido. {error}</p>}
+      </div>
+    </section>}
+  </>);
+}

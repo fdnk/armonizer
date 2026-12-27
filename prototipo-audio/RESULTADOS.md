@@ -1,0 +1,58 @@
+# Prototipo de audio: resultados y problemas
+
+Estado al 27/12/2026: probado en Chrome de escritorio (Windows 11). **Falta la prueba en Android (moto g04)**, que decide si se acepta el motor. Nadie evaluó todavía de oído la calidad de los bancos.
+
+## Biblioteca
+
+- `spessasynth_lib` 4.4.13 y `spessasynth_core` 4.4.16, licencia Apache-2.0. Versiones fijadas sin rangos.
+- Requiere contexto seguro (HTTPS o localhost) y servir `spessasynth_processor.min.js` como archivo aparte. `npm run copiar` lo toma de la versión instalada.
+- El Worker necesita un archivo propio que aloje `WorkerSynthesizerCore`.
+
+## Worklet y Worker (escritorio, 48 kHz, GeneralUser GS en SF3)
+
+La demora interna va desde el evento de nota hasta que existe la señal digital. No incluye la pantalla ni la salida de audio.
+
+| Motor | Demora interna (mediana) | Silencios indebidos en polifonía |
+|---|---|---|
+| AudioWorklet | 1,6 ms | 0 |
+| Worker, cola de 20 bloques (de fábrica) | 54,9 ms | 0 |
+| Worker, cola de 10 | 28,2 ms | no se probó |
+| Worker, cola de 5 | 14,9 ms | 3 |
+
+En esta PC conviene AudioWorklet: el Worker de fábrica ya gasta más que el objetivo de 30 ms. Hay que confirmarlo en el teléfono, donde el Worklet podría cortarse por falta de CPU.
+
+## Otras pruebas en escritorio (AudioWorklet)
+
+- Polifonía: de 1 a 32 notas más un pedal, melodía sobre acorde y 50 notas rápidas, sin silencios ni saturación. Todas las voces se liberaron.
+- Estabilidad: solo 30 segundos (232 notas), sin errores. La prueba de 3 minutos queda para el teléfono.
+- CPU: 32 a 33 voces cuestan entre 2 % y 4 % del tiempo real, según el banco.
+- Sin conexión: con el servidor detenido, la página abrió y el audio inició desde la caché.
+- El peor bloque al estrenar notas (2 a 6 ms) supera a veces la duración de un bloque (2,7 ms). Pasa con SF2 y con SF3, así que no se puede atribuir a la descompresión. Vigilarlo en el teléfono.
+- La medición con micrófono se probó con una grabación simulada de 60 ms (midió 59 ms) y con señales sintéticas (`npm test`). Todavía no se usó con un micrófono real.
+- La recuperación tras bloquear la pantalla, recibir una llamada o cambiar de aplicación no está probada.
+
+## Bancos candidatos (sin decidir)
+
+Cada banco se recortó a los cuatro instrumentos, un archivo por instrumento (`scripts/preparar-bancos.mjs`).
+
+| Banco | Original | Cuatro instrumentos | Licencia |
+|---|---|---|---|
+| GeneralUser GS 2.0.3 | 32,3 MB | 0,9 MB SF3 · 4,7 MB SF2 | Propia: permite usarlo en software, modificarlo e incluirlo. El autor aclara que no puede garantizar el origen de todas las muestras |
+| FreePats | cuatro bancos, 35,5 MB | 3,6 MB SF3 · 35,5 MB SF2 | CC0 (dominio público), la más clara |
+| MuseScore General 0.2 | 39,9 MB SF3 | 15,8 MB SF3 (el piano pesa 15,1) | MIT: exige conservar los avisos |
+
+El piano de MuseScore usa cuatro voces por nota; los demás, una. Los SF3 de GeneralUser y FreePats se comprimieron acá con Vorbis calidad 5. FreePats no ofrece un "warm pad" ni un lead de sierra: se usaron New Age y Square.
+
+Fuentes: [GeneralUser GS](https://github.com/mrbumpy409/GeneralUser-GS) · [MuseScore General](https://ftp.osuosl.org/pub/musescore/soundfont/MuseScore_General/) · [FreePats](https://freepats.zenvoid.org/)
+
+## Cómo correrlo
+
+`npm install` y `npm run dev` para esta PC. `npm run build` genera `dist/`, que funciona en cualquier alojamiento estático con HTTPS.
+
+## Qué medir en el teléfono
+
+1. Iniciar audio, tocar con cada instrumento y cada banco.
+2. Pruebas B, C1, C2 (con uña, volumen alto, sin auriculares), D y E.
+3. Al terminar D: bloquear la pantalla, cambiar de aplicación y recibir una llamada, y ver si el sonido vuelve sin recargar.
+4. Repetir C1 y B con el Worker.
+5. Escribir comentarios y tocar «Copiar informe».

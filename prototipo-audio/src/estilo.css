@@ -1,0 +1,26 @@
+:root { color-scheme: dark; --fondo:#14171c; --panel:#1e232b; --linea:#39414d; --texto:#eceff3; --suave:#a8b1be; --acento:#f2b84b; font-family: system-ui, sans-serif; }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--fondo); color: var(--texto); line-height: 1.45; }
+header { position: sticky; top: 0; z-index: 1; display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 10px 16px; background: var(--fondo); border-bottom: 1px solid var(--linea); }
+h1 { font-size: 1.05rem; margin: 0; } h2 { font-size: 1rem; margin: 0 0 8px; }
+#estado { margin: 0; font-size: .85rem; text-align: right; }
+#estado[data-estado=listo] { color: #7fd6a0; } #estado[data-estado=cargando] { color: var(--acento); } #estado[data-estado=error] { color: #ff9a8a; }
+main { max-width: 720px; margin: auto; padding: 16px; display: grid; gap: 24px; }
+main > section { min-width: 0; }
+button, select, textarea { font: inherit; color: inherit; background: var(--panel); border: 1px solid var(--linea); border-radius: 8px; min-height: 48px; padding: 8px 12px; }
+button { cursor: pointer; } button:disabled { opacity: .5; }
+button:focus-visible, select:focus-visible, summary:focus-visible { outline: 2px solid var(--acento); outline-offset: 2px; }
+button[aria-pressed=true], .primario { background: var(--acento); color: #1b1405; border-color: var(--acento); font-weight: 600; }
+.primario { width: 100%; }
+label { display: grid; gap: 4px; margin: 10px 0; font-size: .9rem; } select, textarea, input { width: 100%; }
+summary { padding: 12px 0; cursor: pointer; }
+.fila { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0; } .fila > * { flex: 1 1 70px; }
+.ayuda { color: var(--suave); font-size: .9rem; margin: 0 0 8px; }
+#teclas { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin: 12px 0; }
+#teclas button { height: 72px; font-size: 1.1rem; } #teclas button.negra { background: #0c0e12; }
+#teclas button.activa { background: var(--acento); color: #1b1405; }
+#teclas button, #acordes button, #golpe { touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.pruebas { display: grid; gap: 8px; } .pruebas button { text-align: left; }
+#golpe { width: 100%; height: 160px; font-size: 1.2rem; } #onda { width: 100%; height: 110px; margin: 8px 0; background: var(--panel); border-radius: 8px; }
+#medidores { font-variant-numeric: tabular-nums; font-size: .9rem; color: var(--suave); }
+pre { white-space: pre-wrap; overflow-wrap: anywhere; font-size: .8rem; background: var(--panel); padding: 12px; border-radius: 8px; max-height: 420px; overflow: auto; }

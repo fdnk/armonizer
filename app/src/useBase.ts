@@ -120,7 +120,7 @@ export function useBase(motor: Motor, interprete: Interprete, tonalidad: Tonalid
     /** Avance de la grabación, de 0 a 1, cuando tiene un largo elegido. */
     avanceGrabacion: () => { const en = grabadora.current; return en?.fin ? Math.min(1, Math.max(0, (performance.now() - en.cero) / (en.fin - en.cero))) : 0; },
     /** Quien venía tocando suele repetir el primer acorde justo cuando la vuelta ya se cerró: ese toque está de más. */
-    recienCerrada: () => performance.now() - cierre.current < periodo(metronomo.ajustes.bpm) / 2,
+    recienCerrada: () => performance.now() - cierre.current < Math.max(250, periodo(metronomo.ajustes.bpm) / 2),
     /** Momento en que empezó la vuelta que suena, si tiene pulso propio. */
     inicioConPulso: () => (reproductor.sonando && actual.pulso ? reproductor.inicio : null),
     acelerar: (bpm: number) => {

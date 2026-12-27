@@ -46,7 +46,8 @@ async function abrir({ ancho = 360, alto = 700, nativo = false, guardado } = {})
   // Para imitar un teléfono lento o el servidor de compilación.
   if (process.env.FRENO) await cmd("Emulation.setCPUThrottlingRate", { rate: +process.env.FRENO });
   await cmd("Page.navigate", { url: URL_APP }); await w(700);
-  if (guardado) { await js(`localStorage["armonizer.preferencias"]=${JSON.stringify(JSON.stringify(guardado))}`); await cmd("Page.reload"); await w(700); }
+  // Recién cuando la app ya abrió: al arrancar guarda sus valores y pisaría estos.
+  if (guardado) { for (let i = 0; i < 100 && !(await js("!!document.querySelector('.principal')")); i++) await w(50); await w(200); await js(`localStorage["armonizer.preferencias"]=${JSON.stringify(JSON.stringify(guardado))}`); await cmd("Page.reload"); await w(700); }
   const centro = (sel) => js(`(()=>{const e=document.querySelector(${JSON.stringify(sel)});const r=(e.querySelector?.('.cara')??e).getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2,w:r.width,h:r.height}})()`);
   const dedos = async (type, ...sels) => cmd("Input.dispatchTouchEvent", { type, touchPoints: await Promise.all(sels.map(async ([sel, n]) => ({ ...(({ x, y }) => ({ x, y }))(await centro(sel)), id: n }))) });
   const tocar = async (sel) => { for (let i = 0; i < 40 && !(await js(`!!document.querySelector(${JSON.stringify(sel)})`)); i++) await w(50); await dedos("touchStart", [sel, 1]); await w(40); await dedos("touchEnd"); await w(80); };
@@ -150,12 +151,12 @@ async function bases() {
   const faltan = async (t) => w(Math.max(0, t - (await p.js("performance.now()"))));
   await prueba("grabar sin tocar Terminar: corta solo a los dos compases y repite", async () => {
     await p.tocar(".modo button:nth-child(3)"); await p.foto("11-base"); await p.tocar(".transporte button:nth-child(1)"); await p.foto("12-grabando"); assert.match(await p.texto(".transporte"), /Cancelar/); await p.tocar(".transporte button"); assert.match(await p.texto(".transporte"), /Grabar/); await p.js("clics=[]"); await p.tocar(".transporte button:nth-child(1)"); await ev();
-    // Entra apenas tarde, y repite el primer acorde apenas pasado el corte, como quien sigue tocando.
-    const uno = (await p.js("clics[0].en")) + 900; await faltan(uno + 40); await p.tocar(A(0)); await faltan(uno + 850); await p.tocar(A(8)); await p.foto("13-grabando-acordes"); assert.match(await p.texto(".explica"), /Compás 2 de 2/); await ev();
-    await faltan(uno + 1840); await p.tocar(A(0)); assert.match(await p.texto(".transporte"), /Parar/, "se cerró sola");
+    // Entra sobre el uno, y repite el primer acorde alrededor del corte, como quien sigue tocando.
+    const uno = (await p.js("clics[0].en")) + 900; await faltan(uno - 20); await p.tocar(A(0)); await faltan(uno + 850); await p.tocar(A(8)); await p.foto("13-grabando-acordes"); assert.match(await p.texto(".explica"), /Compás 2 de 2/); await ev();
+    await faltan(uno + 1790); await p.tocar(A(0)); assert.match(await p.texto(".transporte"), /Parar/, "se cerró sola");
     const b = (await p.js("JSON.parse(localStorage['armonizer.bases'])"))[0]; assert.equal(Math.round(b.duracion), 1800); assert.deepEqual(b.pulso, { bpm: 200, tiempos: 3 }); assert.equal(b.eventos[0].inicio, 0); assert.equal(b.eventos.length, 2);
     assert.equal(await p.js("document.querySelectorAll('.metro.encendido').length"), 0, "el metrónomo se apaga");
-    const c = await ev(); assert.equal(c.filter((x) => x.startsWith("on 0 2")).length, 3, "la vuelta empieza al cortar"); assert.equal(c.filter((x) => x.startsWith("on 0 1")).length, 0, "el toque de más no suena");
+    const c = await ev(); assert.equal(c.filter((x) => x.startsWith("on 0 2")).length, 3, "la vuelta empieza al cortar"); await w(200); const r = await ev(); assert.equal(await p.js("document.querySelectorAll('.acorde.activo').length"), 1, "solo el acorde de la base"); assert.ok(!r.some((x) => x.startsWith("on 0 1")), "el toque de más no queda sonando");
     await w(2700); const e = (await ev()).filter((x) => x.startsWith("on 0 2")); assert.ok(e.length >= 6, "sigue en bucle: " + e.length);
     await p.tocar(".modo button:nth-child(1)"); await p.tocar(N(2)); await w(50); await p.foto("14-melodia-sobre-base"); assert.match(await p.texto(".explica"), /fundamental/);
     await transponer("Subir"); assert.ok((await ev()).some((x) => x === "on 0 2 49" || x === "on 0 2 57"), "la base se transporta");

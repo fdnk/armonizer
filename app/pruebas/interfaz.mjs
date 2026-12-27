@@ -110,7 +110,8 @@ async function interaccion() {
     const en = (g) => [{ x: r.x + r.r * Math.cos(g * Math.PI / 180), y: r.y + r.r * Math.sin(g * Math.PI / 180), id: 1 }];
     await p.cmd("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: en(-100) });
     for (let g = -95; g <= -30; g += 5) { await p.cmd("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: en(g) }); await w(12); }
-    await p.foto("10-arrastre"); await p.cmd("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] }); await w(450);
+    // Sin captura con el dedo apoyado: Chrome agrega un movimiento falso con las coordenadas a la mitad.
+    await p.cmd("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] }); await w(450);
     assert.match(antes, /Do menor/); assert.match(await p.texto(".elegir-tono"), /Re menor/, `empezó sobre ${abajo}; ahora ${await p.texto(".elegir-tono")}; ${await p.js("lg.join(' ')")}`); assert.deepEqual((await ev()).filter((x) => x.startsWith("on")), []);
     await p.tocar(".cuanto"); await w(450);
   });

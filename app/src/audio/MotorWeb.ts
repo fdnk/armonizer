@@ -7,8 +7,15 @@ const CANAL: Record<Parte, number> = { melodia: 0, armonia: 1, base: 2 };
 const conLimite = <T>(p: Promise<T>, ms: number, que: string): Promise<T> =>
   Promise.race([p, new Promise<T>((_, no) => setTimeout(() => no(new Error(`${que} tardó demasiado`)), ms))]);
 
-/** SpessaSynth sale muy bajo: un acorde llega a 0,1 de pico. Con esto, melodía, acorde y base juntos quedan cerca de 0,8. */
-const REFUERZO = 2.5;
+/** SpessaSynth sale muy bajo: un acorde llega a 0,1 de pico. Esto lo acerca al nivel del motor nativo. */
+const REFUERZO = 4;
+/** Entrada máxima que contempla la curva del limitador. */
+const TOPE = 4;
+/** Igual que en motor.cpp: deja intacto lo normal y redondea los picos cuando suenan muchas notas. No agrega demora. */
+const CURVA = Float32Array.from({ length: 4097 }, (_, i) => {
+  const x = (i / 2048 - 1) * TOPE, a = Math.abs(x), rodilla = 0.7;
+  return a <= rodilla ? x : Math.sign(x) * (rodilla + (1 - rodilla) * Math.tanh((a - rodilla) / (1 - rodilla)));
+});
 
 /** SpessaSynth en un AudioWorklet. Los bancos se descargan recién al iniciar. */
 export class MotorWeb implements Motor {
@@ -23,8 +30,8 @@ export class MotorWeb implements Motor {
     await this.cerrar(); // un reintento empieza de cero
     const ctx = this.ctx = new AudioContext({ latencyHint: "interactive" });
     void ctx.resume();
-    this.ganancia = new GainNode(ctx, { gain: this.nivel * REFUERZO });
-    this.ganancia.connect(ctx.destination);
+    this.ganancia = new GainNode(ctx, { gain: this.nivel * REFUERZO / TOPE });
+    this.ganancia.connect(new WaveShaperNode(ctx, { curve: CURVA })).connect(ctx.destination);
     await ctx.audioWorklet.addModule(new URL("spessasynth_processor.min.js", document.baseURI));
     this.synth = new WorkletSynthesizer(ctx, { eventsEnabled: false });
     this.synth.connect(this.ganancia);
@@ -63,7 +70,7 @@ export class MotorWeb implements Motor {
   notaOff(parte: Parte, midi: number): void { this.synth?.noteOff(CANAL[parte], midi); }
   volumen(v: number): void {
     this.nivel = v;
-    if (this.ctx) this.ganancia?.gain.setTargetAtTime(v * REFUERZO, this.ctx.currentTime, 0.015);
+    if (this.ctx) this.ganancia?.gain.setTargetAtTime(v * REFUERZO / TOPE, this.ctx.currentTime, 0.015);
   }
   detenerTodo(): void { this.synth?.stopAll(true); }
 

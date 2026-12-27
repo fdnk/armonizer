@@ -1,6 +1,7 @@
 import type { AudioEngine, Backend, Banco, ConfigAudio, Formato, Instrumento } from "./audio/AudioEngine";
 import { SpessaEngine } from "./audio/SpessaEngine";
-import { inicioDeTono, medirGolpeANota } from "./medicion/latencia";
+import { inicioDeTono } from "./medicion/latencia";
+import { medirToque } from "./medicion/toque";
 import type { PedidoCpu, ResultadoCpu } from "./medicion/cpu.worker";
 
 const $ = <T extends HTMLElement>(id: string): T => document.getElementById(id) as T;
@@ -361,74 +362,17 @@ async function idaYVuelta(): Promise<void> {
     : `C3 ida y vuelta: solo ${v.length} de 8 lecturas; subí el volumen y repetí`);
 }
 
-function dibujarOnda(x: Float32Array, sr: number, marcas: { t: number; color: string; texto: string }[]): void {
-  const cv = $<HTMLCanvasElement>("onda"), g = cv.getContext("2d")!;
-  const { width: W, height: H } = cv;
-  g.clearRect(0, 0, W, H);
-  g.strokeStyle = "#a8b1be"; g.beginPath();
-  const max = x.reduce((a, b) => Math.max(a, Math.abs(b)), 1e-6), paso = x.length / W;
-  for (let i = 0; i < W; i++) {
-    let p = 0;
-    for (let k = Math.floor(i * paso); k < (i + 1) * paso && k < x.length; k++) p = Math.max(p, Math.abs(x[k]!));
-    const h = (p / max) * (H / 2 - 16); g.moveTo(i, H / 2 - h); g.lineTo(i, H / 2 + h + 1);
-  }
-  g.stroke(); g.font = "14px system-ui";
-  marcas.forEach(({ t, color, texto }, i) => {
-    const px = (t * sr) / paso; g.fillStyle = color; g.fillRect(px, 0, 2, H); g.fillText(texto, px + 5, i ? H - 4 : 13);
-  });
-}
-
 async function latenciaToque(): Promise<void> {
-  const m = motor!, zona = $("zona-toque"), golpe = $("golpe"), v: number[] = [], desdeToque: number[] = [];
+  const m = motor!;
   await m.elegirInstrumento("organo", "melodia"); // ataque inmediato: no suma demora propia
-  let descartes = 0, trabajando = false;
-  let nodo: AudioWorkletNode;
-  try { nodo = await abrirMic(); } catch (e) { cerrarMic(); throw e; }
-  zona.hidden = false;
-  zona.scrollIntoView({ block: "center" });
   m.detenerTodo(true);
-  // Se graba en tandas continuas: así el golpe queda registrado antes de que la pantalla avise.
-  let terminado = false, toqueCtx = 0, toque: (() => void) | null = null;
-  const alTocar = (e: PointerEvent) => {
-    e.preventDefault();
-    if (trabajando) return;
-    toqueCtx = m.contexto.currentTime;
-    m.notaOn("melodia", NOTA_PRUEBA, 120);
-    trabajando = true;
-    toque?.();
-  };
-  golpe.addEventListener("pointerdown", alTocar);
-  const fin = new Promise<void>((r) => { $("toque-fin").onclick = () => { terminado = true; toque?.(); r(); }; });
   try {
-    while (!terminado) {
-      const { datos, inicio } = await new Promise<{ datos: Float32Array; inicio: number }>((ok) => {
-        const previo = nodo.port.onmessage;
-        nodo.port.onmessage = (e) => { if (e.data.tipo === "captura") { nodo.port.onmessage = previo; ok(e.data); } };
-        nodo.port.postMessage("capturar");
-        toque = () => setTimeout(() => nodo.port.postMessage("fin"), 1000);
-      });
-      m.notaOff("melodia", NOTA_PRUEBA);
-      m.detenerTodo(true);
-      if (terminado) break;
-      const sr = m.contexto.sampleRate, desde = Math.max(0, Math.round((toqueCtx - inicio - 0.5) * sr));
-      const x = datos.subarray(desde), toqueS = toqueCtx - inicio - desde / sr;
-      const r = medirGolpeANota(x, sr, HZ_PRUEBA, toqueS);
-      if (r) desdeToque.push((r.notaS - toqueS) * 1000);
-      if (r) { v.push(r.ms); golpe.textContent = `${f(r.ms, 0)} ms (${v.length} lecturas)`; } else { descartes++; golpe.textContent = "No se distinguió; golpeá más fuerte"; }
-      dibujarOnda(x, sr, r ? [{ t: r.golpeS, color: "#f2b84b", texto: "golpe" }, { t: r.notaS, color: "#7fd6a0", texto: "nota" }] : []);
-      await espera(150);
-      trabajando = false;
-    }
-    await fin;
-  } finally {
-    golpe.removeEventListener("pointerdown", alTocar);
-    zona.hidden = true; golpe.textContent = "Golpeá acá";
-    cerrarMic();
-    await m.elegirInstrumento(instrumento);
-  }
-  registrar(v.length
-    ? `C2 LATENCIA REAL contacto → sonido (órgano): mediana ${f(mediana(v), 0)} ms · mín ${f(Math.min(...v), 0)} · máx ${f(Math.max(...v), 0)} · n=${v.length} · descartadas ${descartes} · lecturas ${v.map((x) => f(x, 0)).join(", ")} · aviso de toque → nota en el micrófono: mediana ${f(mediana(desdeToque), 0)} ms`
-    : `C2: sin lecturas válidas (${descartes} descartadas)`);
+    const nodo = await abrirMic();
+    registrar("C2 LATENCIA REAL " + await medirToque({
+      contexto: m.contexto, nodo, zona: $("zona-toque"), golpe: $("golpe"), fin: $("toque-fin"), onda: $<HTMLCanvasElement>("onda"),
+      tocar: () => m.notaOn("melodia", NOTA_PRUEBA, 120), soltar: () => { m.notaOff("melodia", NOTA_PRUEBA); m.detenerTodo(true); },
+    }));
+  } finally { cerrarMic(); await m.elegirInstrumento(instrumento); }
 }
 
 async function estabilidad(minutos: number): Promise<void> {

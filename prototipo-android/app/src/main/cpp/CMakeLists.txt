@@ -1,0 +1,6 @@
+cmake_minimum_required(VERSION 3.22.1)
+project(armonizer CXX)
+find_package(oboe REQUIRED CONFIG)
+add_library(armonizer SHARED motor.cpp)
+target_link_libraries(armonizer oboe::oboe android log)
+target_link_options(armonizer PRIVATE "-Wl,-z,max-page-size=16384")

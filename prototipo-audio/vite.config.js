@@ -11,6 +11,8 @@ export default defineConfig(({ mode }) => ({
   base: "./",
   plugins: mode === "red" ? [basicSsl()] : [],
   worker: { format: "es" },
+  // hibrido.html es la interfaz de la app Android; index.html, el prototipo web.
+  build: { rollupOptions: { input: ["index.html", "hibrido.html"] } },
   server: { headers },
   preview: { headers },
 }));

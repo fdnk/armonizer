@@ -1,4 +1,5 @@
 import { WorkletSynthesizer } from "spessasynth_lib";
+import { ondaClic } from "./clic.ts";
 import type { Instrumento, Motor, Parte } from "./motor.ts";
 
 const PROGRAMA: Record<Instrumento, number> = { piano: 0, organo: 16, pad: 89, lead: 81 };
@@ -23,6 +24,10 @@ export class MotorWeb implements Motor {
   private ganancia?: GainNode;
   private synth?: WorkletSynthesizer;
   private nivel = 0.8;
+  private clics: Record<"fuerte" | "suave", AudioBuffer> | undefined;
+  private pendientes = new Map<AudioBufferSourceNode, number>();
+  /** Segundos entre el reloj del audio y el de la página, suavizados: currentTime avanza a saltos. */
+  private desfase: number | undefined;
   private bancos = new Map<Instrumento, Promise<void>>();
   private pedidos = new Map<Parte, Instrumento>();
 
@@ -32,6 +37,8 @@ export class MotorWeb implements Motor {
     void ctx.resume();
     this.ganancia = new GainNode(ctx, { gain: this.nivel * REFUERZO / TOPE });
     this.ganancia.connect(new WaveShaperNode(ctx, { curve: CURVA })).connect(ctx.destination);
+    const onda = (acento: boolean) => { const b = new AudioBuffer({ length: Math.round(ctx.sampleRate * 0.08), sampleRate: ctx.sampleRate }); b.copyToChannel(ondaClic(acento, ctx.sampleRate), 0); return b; };
+    this.clics = { fuerte: onda(true), suave: onda(false) }; this.desfase = undefined;
     await ctx.audioWorklet.addModule(new URL("spessasynth_processor.min.js", document.baseURI));
     this.synth = new WorkletSynthesizer(ctx, { eventsEnabled: false });
     this.synth.connect(this.ganancia);
@@ -68,6 +75,20 @@ export class MotorWeb implements Motor {
   }
   notaOn(parte: Parte, midi: number, intensidad: number): void { this.synth?.noteOn(CANAL[parte], midi, intensidad); }
   notaOff(parte: Parte, midi: number): void { this.synth?.noteOff(CANAL[parte], midi); }
+  clic(enMs: number, acento: boolean, volumen: number): void {
+    const { ctx, clics, ganancia } = this;
+    if (!ctx || !clics || !ganancia || ctx.state !== "running") return;
+    const ahora = performance.now() / 1000, medido = ctx.currentTime - ahora;
+    this.desfase = this.desfase === undefined || Math.abs(medido - this.desfase) > 0.05 ? medido : this.desfase + (medido - this.desfase) * 0.1;
+    const n = new AudioBufferSourceNode(ctx, { buffer: acento ? clics.fuerte : clics.suave });
+    // Pasa por el mismo refuerzo que los instrumentos; acá se compensa.
+    n.connect(new GainNode(ctx, { gain: volumen / REFUERZO })).connect(ganancia);
+    n.onended = () => this.pendientes.delete(n);
+    const inicio = Math.max(0, ahora + this.desfase + enMs / 1000);
+    this.pendientes.set(n, inicio);
+    n.start(inicio);
+  }
+  cancelarClics(): void { for (const [n, inicio] of this.pendientes) if (inicio > (this.ctx?.currentTime ?? 0)) { n.stop(); this.pendientes.delete(n); } }
   volumen(v: number): void {
     this.nivel = v;
     if (this.ctx) this.ganancia?.gain.setTargetAtTime(v * REFUERZO / TOPE, this.ctx.currentTime, 0.015);

@@ -16,7 +16,7 @@ function grabar(): Progresion {
 function armar(atraso = 0) {
   let t = 0, cola: { f: () => void; en: number }[] = [];
   const on: [number, number][] = [], sonando = new Set<number>();
-  const motor: Motor = { iniciar: async () => {}, elegirInstrumento: async () => {}, volumen() {}, reanudar: async () => true, detenerTodo: () => sonando.clear(),
+  const motor: Motor = { iniciar: async () => {}, elegirInstrumento: async () => {}, volumen() {}, reanudar: async () => true, clic() {}, cancelarClics() {}, detenerTodo: () => sonando.clear(),
     notaOn: (p, n) => { assert.equal(p, "base"); on.push([t, n]); sonando.add(n); }, notaOff: (_, n) => { sonando.delete(n); } };
   const r = new Reproductor(new Interprete(motor, () => t), { ahora: () => t, esperar: (f, ms) => { const x = { f, en: t + ms + atraso }; cola.push(x); return x; }, cancelar: (x) => { cola = cola.filter((y) => y !== x); } });
   const correr = (hasta: number) => { for (;;) { const x = cola.filter((y) => y.en <= hasta).sort((a, b) => a.en - b.en)[0]; if (!x) break; cola.splice(cola.indexOf(x), 1); t = Math.max(t, x.en); x.f(); } t = hasta; };

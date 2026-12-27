@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Interprete } from "./audio/Interprete.ts";
 import { hayMotorNativo } from "./audio/MotorNativo.ts";
+import { type AjustesMetronomo, Metronomo } from "./audio/Metronomo.ts";
 import type { EstadoAudio, Instrumento, Motor } from "./audio/motor.ts";
 import { type Acorde, SIMBOLO, acordeSobre, armonizar, midiAcorde } from "./core/acordes.ts";
 import { type Clase, clase, texto } from "./core/notas.ts";
@@ -8,6 +9,8 @@ import { type Modo, type Tonalidad, grado, midiMelodia, nombreTonica, nombres, t
 import { type EventoAcorde, acordeDeEvento } from "./core/progresion.ts";
 import { type Preferencias, guardar, leer } from "./preferencias.ts";
 import { DIBUJOS, Hoja, Icono, Marca, Opciones } from "./ui/Piezas.tsx";
+import { PanelMetronomo } from "./ui/PanelMetronomo.tsx";
+import { Pulsos } from "./ui/Pulsos.tsx";
 import { Poligono } from "./ui/Poligono.tsx";
 import { Tira } from "./ui/Tira.tsx";
 import { type Base, ID_EJEMPLO, useBase } from "./useBase.ts";
@@ -22,15 +25,20 @@ const ORDINAL = ["primera", "segunda", "tercera", "cuarta", "quinta", "sexta", "
 const ROMANOS = ["I", "II", "III", "IV", "V", "VI", "VII"];
 const signo = (n: number) => (n > 0 ? `+${n}` : n < 0 ? `−${-n}` : "0");
 
-type Aviso = { tipo: "inicio" } | { tipo: "nota"; clase: Clase } | { tipo: "acorde"; acorde: Acorde } | { tipo: "giro"; de: Tonalidad; semitonos: number };
+type Aviso = { tipo: "inicio" } | { tipo: "nota"; clase: Clase } | { tipo: "acorde"; acorde: Acorde } | { tipo: "vista" } | { tipo: "giro"; de: Tonalidad; semitonos: number };
 
 export function App({ motor, interprete }: { motor: Motor; interprete: Interprete }) {
   const [pref, setPref] = useState(leer);
+  /** Semitonos transpuestos desde la tonalidad elegida. */
   const [giro, setGiro] = useState(0);
+  /** Pasos que giró el disco, sin reducir: así siempre va hacia el lado pedido. No cambia ningún sonido. */
+  const [vuelta, setVuelta] = useState(() => -leer().arriba);
+  const [metronomo] = useState(() => new Metronomo(motor, leer().metronomo));
+  const [marcando, setMarcando] = useState(false);
   const [estado, setEstado] = useState<EstadoAudio>("no-inicializado");
   const [error, setError] = useState("");
   const [entrado, setEntrado] = useState(false);
-  const [hoja, setHoja] = useState<"tonalidad" | "ajustes" | "bases" | null>(null);
+  const [hoja, setHoja] = useState<"tonalidad" | "ajustes" | "bases" | "metronomo" | null>(null);
   const [acorde, setAcorde] = useState<Acorde | null>(null);
   const [apretadas, setApretadas] = useState<readonly Clase[]>([]);
   const [aviso, setAviso] = useState<Aviso>({ tipo: "inicio" });
@@ -46,8 +54,17 @@ export function App({ motor, interprete }: { motor: Motor; interprete: Interpret
     const raiz = texto(a.notas[0]!.nombre, notacion);
     return a.calidad === "mayor" ? raiz : a.calidad === "menor" ? `${raiz}${notacion === "latina" ? " m" : "m"}` : `${raiz}°`;
   };
-  const acomp = useBase(motor, interprete, tonalidad, pref.instrumento);
   const cambiar = useCallback((c: Partial<Preferencias>) => setPref((p) => ({ ...p, ...c })), []);
+  const ajustarMetronomo = useCallback((c: Partial<AjustesMetronomo>) => {
+    metronomo.ajustar({ ...metronomo.ajustes, ...c });
+    cambiar({ metronomo: metronomo.ajustes });
+  }, [metronomo, cambiar]);
+  const acomp = useBase(motor, interprete, tonalidad, pref.instrumento, metronomo, ajustarMetronomo);
+  function alternarMetronomo() {
+    if (metronomo.activo) metronomo.parar(); else metronomo.iniciar(acomp.inicioConPulso() ?? undefined);
+    setMarcando(metronomo.activo);
+  }
+  const ajustarPulso = (c: Partial<AjustesMetronomo>) => { ajustarMetronomo(c); if (c.bpm) acomp.acelerar(c.bpm); };
   useEffect(() => guardar(pref), [pref]);
 
   // ——— Sonido ———
@@ -61,7 +78,9 @@ export function App({ motor, interprete }: { motor: Motor; interprete: Interpret
     } catch (e) { setEstado("error"); setError(e instanceof Error ? e.message : String(e)); }
   }
   const { terminar: terminarBase, parar: pararBase } = acomp;
-  const soltarTodo = useCallback(() => { terminarBase(false); pararBase(); interprete.callar(); midis.current.clear(); setApretadas([]); setAcorde(null); }, [interprete, terminarBase, pararBase]);
+  const soltarTodo = useCallback(() => { terminarBase(false); pararBase(); metronomo.parar(); setMarcando(false); interprete.callar(); midis.current.clear(); setApretadas([]); setAcorde(null); }, [interprete, metronomo, terminarBase, pararBase]);
+  // La grabación puede cerrarse sola, al final del compás.
+  useEffect(() => { if (!acomp.grabando) setAcorde(null); }, [acomp.grabando]);
   useEffect(() => {
     if (!entrado) return;
     const reanudar = async () => setEstado((await motor.reanudar()) ? "listo" : "pausado");
@@ -105,7 +124,11 @@ export function App({ motor, interprete }: { motor: Motor; interprete: Interpret
   function elegirTonalidad(t: Tonalidad) {
     sonar(null); cambiar({ tonalidad: t }); setGiro(0); setAviso({ tipo: "inicio" });
   }
-  function girar(semitonos: number) {
+  function girarDisco(pasos: number) {
+    if (!pasos) return;
+    setVuelta(vuelta + pasos); cambiar({ arriba: clase(-(vuelta + pasos)) }); setAviso({ tipo: "vista" });
+  }
+  function trasladar(semitonos: number) {
     const nuevo = transponer(base, giro + semitonos);
     // El acorde que suena se muda junto con la figura.
     if (acorde) sonar(acordeSobre(nuevo, acorde.raiz + semitonos, pref.dominanteMayor));
@@ -114,12 +137,13 @@ export function App({ motor, interprete }: { motor: Motor; interprete: Interpret
   }
   function elegirBase(b: Base) {
     acomp.elegir(b);
+    if (b.pulso) ajustarMetronomo(b.pulso);
     if (b.id !== ID_EJEMPLO) elegirTonalidad(b.tonalidad);
     setHoja(null);
   }
   /** La vuelta termina cuando el dedo baja, aunque el botón responda al levantarlo. */
   const bajo = useRef<number | undefined>(undefined);
-  function terminarGrabacion() { terminarBase(true, bajo.current); bajo.current = undefined; setAcorde(null); }
+  function terminarGrabacion() { acomp.cerrar(bajo.current ?? performance.now()); bajo.current = undefined; }
   function elegirDominante(dominanteMayor: boolean) {
     cambiar({ dominanteMayor });
     sonar(acordeSobre(tonalidad, tonalidad.tonica + 7, dominanteMayor));
@@ -138,19 +162,22 @@ export function App({ motor, interprete }: { motor: Motor; interprete: Interpret
   /** Lo que suena como armonía: el acorde de la persona o, si no hay, el de la base. */
   const sonante = acorde ?? acomp.sonido?.acorde ?? null;
   const ultima = apretadas.at(-1);
-  const centro = sonante ? { grande: nombrarAcorde(sonante), chico: sonante.calidad }
+  const aTonica = clase(-vuelta - tonalidad.tonica);
+  const centro = acomp.cuenta ? { grande: String(acomp.cuenta), chico: "preparate" } : sonante ? { grande: nombrarAcorde(sonante), chico: sonante.calidad }
     : ultima !== undefined ? { grande: texto(escritos[ultima]!, notacion), chico: grado(tonalidad, ultima) ? `grado ${ROMANOS[grado(tonalidad, ultima)! - 1]}` : "de paso" }
     : { grande: texto(nombreTonica(tonalidad), notacion), chico: tonalidad.modo };
   const quinto = acordeSobre(tonalidad, tonalidad.tonica + 7);
 
   const nombrarEvento = (e: EventoAcorde, t: Tonalidad) => nombrarAcorde(acordeDeEvento(e, t));
-  const resumen = (b: Base) => `${b.id === ID_EJEMPLO ? "Ejemplo" : `Grabada en ${nombrar(b.tonalidad)}`} · ${Math.round(b.duracion / 1000)} s · ${INSTRUMENTOS.find((i) => i.valor === b.instrumento)!.nombre}`;
+  const resumen = (b: Base) => `${b.id === ID_EJEMPLO ? "Ejemplo" : `Grabada en ${nombrar(b.tonalidad)}`} · ${b.pulso ? `${b.pulso.bpm} BPM, ${b.pulso.tiempos} tiempos` : `${Math.round(b.duracion / 1000)} s`} · ${INSTRUMENTOS.find((i) => i.valor === b.instrumento)!.nombre}`;
   function tira() {
     const { grabando, parcial, actual, sonido } = acomp;
-    if (grabando && !parcial.length) return <p>Tocá el primer acorde: ahí empieza a grabar.</p>;
+    if (acomp.cuenta) return <p>Entrá en el próximo <b>uno</b>.</p>;
+    if (acomp.cerrando) return <p>La vuelta se cierra al final del compás.</p>;
+    if (grabando && !parcial.length) return <p>{marcando ? "Grabando. Tocá los acordes con el pulso." : "Tocá el primer acorde: ahí empieza a grabar."}</p>;
     const ultimo = parcial.at(-1);
     return (<>
-      <p className="rotulo">{grabando ? "Tocá Terminar justo al cerrar la vuelta." : sonido ? "Tocá una melodía encima, en los discos." : resumen(actual)}</p>
+      <p className="rotulo">{grabando ? (marcando ? "Tocá Terminar en el último compás." : "Tocá Terminar justo al cerrar la vuelta.") : sonido ? "Tocá una melodía encima, en los discos." : resumen(actual)}</p>
       {grabando ? <Tira eventos={parcial} duracion={ultimo!.inicio + ultimo!.duracion} activo={null} nombrar={(e) => nombrarEvento(e, tonalidad)} />
         : <Tira eventos={actual.eventos} duracion={actual.duracion} activo={sonido?.indice ?? null} nombrar={(e) => nombrarEvento(e, tonalidad)} avance={sonido ? acomp.avance : undefined} />}
     </>);
@@ -163,7 +190,7 @@ export function App({ motor, interprete }: { motor: Motor; interprete: Interpret
       const a = aviso.tipo === "acorde" ? aviso.acorde : sonante!, comun = a.notas.find((n) => n.clase === melodia);
       return (<>
         <p className="notas-acorde">{a.notas.map((n) => <span key={n.papel} className={n.papel}><b>{texto(n.nombre, notacion)}</b> {n.papel}</span>)}</p>
-        <p>{melodia !== null ? <><b>{texto((comun?.nombre ?? escritos[melodia])!, notacion)}</b> {comun ? `es la ${comun.papel} del acorde.` : grado(tonalidad, melodia) ? "no está en el acorde: suena de paso o con tensión." : "no está en el acorde ni en la escala."}</>
+        <p>{melodia !== null ? <><b>{texto((comun?.nombre ?? escritos[melodia])!, notacion)}</b> {comun ? `es la ${comun.papel} del acorde.` : grado(tonalidad, melodia) ? "no está en el acorde: crea tensión." : "no está en el acorde ni en la escala."}</>
           : a.grado === null ? "Fuera de la escala: un acorde de color."
           : a.dominanteMayor ? `Su tercera, ${texto(a.notas[1]!.nombre, notacion)}, empuja hacia ${texto(nombreTonica(tonalidad), notacion)}.`
           : `Grado ${ROMANOS[a.grado - 1]} de ${nombrar(tonalidad)}, acorde ${a.calidad}.`}</p>
@@ -173,13 +200,14 @@ export function App({ motor, interprete }: { motor: Motor; interprete: Interpret
       const g = grado(tonalidad, aviso.clase), n = texto(escritos[aviso.clase]!, notacion);
       return <p>{g ? <><b>{n}</b> es la {ORDINAL[g - 1]} nota de {nombrar(tonalidad)}.</> : <><b>{n}</b> está fuera de la escala. Probala de paso, entre dos notas claras.</>}</p>;
     }
+    if (aviso.tipo === "vista") return <p>Giraste el disco, no la música: cada nota suena igual que antes.</p>;
     if (aviso.tipo === "giro") {
-      return aviso.semitonos === 0 ? <p>La figura volvió a <b>{nombrar(aviso.de)}</b>.</p>
-        : <p>Giraste {signo(aviso.semitonos)}: <b>{nombrar(aviso.de)}</b> pasó a <b>{nombrar(tonalidad)}</b>. Las notas cambian, la figura es la misma.</p>;
+      return aviso.semitonos === 0 ? <p>La música volvió a <b>{nombrar(aviso.de)}</b>.</p>
+        : <p>Transpusiste {signo(aviso.semitonos)}: <b>{nombrar(aviso.de)}</b> pasó a <b>{nombrar(tonalidad)}</b>. Las notas cambian, la figura es la misma.</p>;
     }
     return armonia
       ? <p>Tocá un signo para oír su acorde: <b className="sg">{SIMBOLO.mayor}</b> mayor, <b className="sg">{SIMBOLO.menor}</b> menor, <b className="sg">{SIMBOLO.disminuido}</b> disminuido.</p>
-      : <p>Las notas claras forman la escala de <b>{nombrar(tonalidad)}</b>. Empezá por {texto(nombreTonica(tonalidad), notacion)} y seguí hacia la derecha.</p>;
+      : <p>Las notas claras forman la escala de <b>{nombrar(tonalidad)}</b>. Empezá por {texto(nombreTonica(tonalidad), notacion)} y seguí en el sentido del reloj.</p>;
   }
 
   return (<>
@@ -191,21 +219,23 @@ export function App({ motor, interprete }: { motor: Motor; interprete: Interpret
       </header>
       <div className="tono">
         <button type="button" className="elegir-tono" disabled={acomp.grabando} onClick={() => setHoja("tonalidad")}><small>Tonalidad</small><span>{nombrar(tonalidad)}<Icono d={DIBUJOS.abajo} /></span></button>
-        <div className="girar" role="group" aria-label="Transponer">
-          <button type="button" aria-label="Bajar un semitono" disabled={acomp.grabando} onClick={() => girar(-1)}><Icono d="M4 12a8 8 0 1 0 2.600-5.900L4 8.500M4 3.500v5h5" /></button>
-          <button type="button" className="cuanto" disabled={giro === 0 || acomp.grabando} aria-label={giro === 0 ? "Sin transponer" : `Transpuesto ${signo(semitonos)} semitonos. Volver al inicio`} onClick={() => girar(-semitonos)}>
-            <small>{semitonos === 0 ? "Girar" : "Volver"}</small><span>{signo(semitonos)}</span></button>
-          <button type="button" aria-label="Subir un semitono" disabled={acomp.grabando} onClick={() => girar(1)}><Icono d="M20 12a8 8 0 1 1-2.600-5.900L20 8.500M20 3.500v5h-5" /></button>
+        <div className={`metro ${marcando ? "encendido" : ""}`} role="group" aria-label="Metrónomo">
+          <button type="button" className="metro-llave" aria-pressed={marcando} aria-label={marcando ? "Parar el metrónomo" : "Encender el metrónomo"} disabled={acomp.grabando} onClick={alternarMetronomo}><Icono d={DIBUJOS.metronomo} /></button>
+          <button type="button" className="metro-tempo" aria-label={`${pref.metronomo.bpm} pulsos por minuto. Ajustar el metrónomo`} disabled={acomp.grabando} onClick={() => setHoja("metronomo")}>
+            <span>{pref.metronomo.bpm} <small>BPM</small></span><Pulsos metronomo={metronomo} tiempos={pref.metronomo.tiempos} acento={pref.metronomo.acento} activo={marcando} /></button>
         </div>
       </div>
-      <div className="escena">
-        <Poligono tonalidad={tonalidad} base={base} giro={giro} nombres={escritos} notacion={notacion} acordes={armonia ? acordes : null} acorde={sonante} girar={acomp.grabando ? null : girar}
+      <div className="escena"><div className="dial">
+        <Poligono tonalidad={tonalidad} base={base} giro={giro} vuelta={vuelta} nombres={escritos} notacion={notacion} acordes={armonia ? acordes : null} acorde={sonante} girar={girarDisco}
           sonando={new Set(apretadas)} centro={centro} tocarNota={tocarNota} soltarNota={soltarNota} tocarAcorde={tocarAcorde} soltarAcorde={soltarAcorde} />
-      </div>
+        {aTonica !== 0 && <button type="button" className="redondo esquina arriba" aria-label={`Girar hasta dejar ${texto(nombreTonica(tonalidad), notacion)} arriba`} onClick={() => girarDisco(aTonica > 6 ? aTonica - 12 : aTonica)}><Icono d={DIBUJOS.arriba} /></button>}
+        <button type="button" className="redondo esquina izquierda" aria-label="Girar el disco a la izquierda" onClick={() => girarDisco(-1)}><Icono d="M4 12a8 8 0 1 0 2.600-5.900L4 8.500M4 3.500v5h5" /></button>
+        <button type="button" className="redondo esquina derecha" aria-label="Girar el disco a la derecha" onClick={() => girarDisco(1)}><Icono d="M20 12a8 8 0 1 1-2.600-5.900L20 8.500M20 3.500v5h-5" /></button>
+      </div></div>
       <div className="explica" aria-live="polite">{vista === "base" ? tira() : explicacion()}</div>
       {vista === "base" && <div className="transporte">
         {acomp.grabando
-          ? <button type="button" className={acomp.parcial.length ? "terminar" : ""} onPointerDown={() => { bajo.current = performance.now(); }} onClick={terminarGrabacion}>{acomp.parcial.length ? <><Icono d={DIBUJOS.parar} />Terminar y repetir</> : "Cancelar"}</button>
+          ? <button type="button" className={acomp.parcial.length ? "terminar" : ""} disabled={acomp.cerrando} onPointerDown={() => { bajo.current = performance.now(); }} onClick={terminarGrabacion}>{acomp.parcial.length ? <><Icono d={DIBUJOS.parar} />{acomp.cerrando ? "Cerrando…" : "Terminar y repetir"}</> : "Cancelar"}</button>
           : <><button type="button" onClick={() => { acomp.grabar(); setAcorde(null); }}><i className="rec" />Grabar</button>
             <button type="button" className={acomp.sonido ? "activa" : ""} onClick={acomp.alternar}><Icono d={acomp.sonido ? DIBUJOS.parar : DIBUJOS.tocar} />{acomp.sonido ? "Parar" : "Tocar"}</button>
             <button type="button" className="corto" aria-label="Repetir en bucle" aria-pressed={acomp.repetir} onClick={() => acomp.setRepetir(!acomp.repetir)}><Icono d={DIBUJOS.repetir} /></button>
@@ -236,7 +266,13 @@ export function App({ motor, interprete }: { motor: Motor; interprete: Interpret
         <button key={c} type="button" aria-pressed={c === tonalidad.tonica} onClick={() => { elegirTonalidad({ tonica: clase(c), modo: tonalidad.modo }); setHoja(null); }}>
           {texto(nombreTonica({ tonica: c, modo: tonalidad.modo }), notacion)}</button>))}
       </div>
-      <p className="ayuda">Elegir una tonalidad cambia qué notas se iluminan. Para llevar la misma música a otra altura, usá los botones de girar o arrastrá el centro del polígono.</p>
+      <div className="trasladar" role="group" aria-label="Transponer"><span><b>Transponer</b><small>{semitonos === 0 ? "Mueve la música a otra altura" : `${signo(semitonos)} semitonos desde ${nombrar(base)}`}</small></span>
+        <button type="button" className="redondo" aria-label="Bajar un semitono" onClick={() => trasladar(-1)}><Icono d="M6 12h12" /></button>
+        <button type="button" className="redondo" aria-label="Subir un semitono" onClick={() => trasladar(1)}><Icono d="M6 12h12M12 6v12" /></button></div>
+      {semitonos !== 0 && <button type="button" className="accion" onClick={() => trasladar(-semitonos)}>Volver a {nombrar(base)}</button>}
+    </Hoja>
+    <Hoja titulo="Metrónomo" abierta={hoja === "metronomo"} alCerrar={() => setHoja(null)}>
+      <PanelMetronomo metronomo={metronomo} ajustes={pref.metronomo} activo={marcando} alternar={alternarMetronomo} ajustar={ajustarPulso} />
     </Hoja>
     <Hoja titulo="Bases guardadas" abierta={hoja === "bases"} alCerrar={() => setHoja(null)}>
       <ul className="bases">{[...acomp.bases, acomp.ejemplo].map((b) => (
@@ -245,7 +281,7 @@ export function App({ motor, interprete }: { motor: Motor; interprete: Interpret
           {b.id !== ID_EJEMPLO && <button type="button" className="redondo" aria-label="Borrar esta base" onClick={() => acomp.borrar(b)}><Icono d={DIBUJOS.borrar} /></button>}</li>))}</ul>
       {acomp.borrada && <p className="borrada" role="status">Base borrada. <button type="button" onClick={acomp.deshacer}>Deshacer</button></p>}
       {acomp.falla && <p role="alert" className="ayuda">No hay lugar para guardar en este dispositivo: las bases nuevas se pierden al cerrar.</p>}
-      <p className="ayuda">{acomp.bases.length ? "Una base se puede tocar en cualquier tonalidad: girá el polígono mientras suena." : "Las que grabes quedan acá, guardadas en este dispositivo."}</p>
+      <p className="ayuda">{acomp.bases.length ? "Una base se puede tocar en cualquier tonalidad: transponela mientras suena." : "Las que grabes quedan acá, guardadas en este dispositivo."}</p>
     </Hoja>
     <Hoja titulo="Ajustes" abierta={hoja === "ajustes"} alCerrar={() => setHoja(null)}>
       <h3>Nombres de las notas</h3>

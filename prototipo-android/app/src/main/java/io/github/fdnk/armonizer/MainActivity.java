@@ -33,6 +33,8 @@ public class MainActivity extends Activity {
     private static native void nota(int instrumento, int canal, int midi, float intensidad);
     private static native void soltar(int canal, int midi);
     private static native void silencio();
+    private static native void clic(float enMs, boolean acento, float volumen);
+    private static native void cancelarClics();
     private static native void volumen(float v);
     private static native String info();
 
@@ -49,7 +51,7 @@ public class MainActivity extends Activity {
         web = new WebView(this);
         web.getSettings().setJavaScriptEnabled(true);
         web.getSettings().setMediaPlaybackRequiresUserGesture(false);
-        web.setBackgroundColor(0xFF1746D1);
+        web.setBackgroundColor(0xFF15224A);
         web.setOverScrollMode(WebView.OVER_SCROLL_NEVER);
         web.getSettings().setDomStorageEnabled(true); // preferencias
         web.getSettings().setTextZoom(100); // la pantalla se diseña a medida del polígono
@@ -128,6 +130,8 @@ public class MainActivity extends Activity {
         }
         @JavascriptInterface public void soltar(int canal, int midi) { MainActivity.soltar(canal, midi); }
         @JavascriptInterface public void silencio() { MainActivity.silencio(); }
+        @JavascriptInterface public void clic(float enMs, boolean acento, float volumen) { MainActivity.clic(enMs, acento, volumen); }
+        @JavascriptInterface public void cancelarClics() { MainActivity.cancelarClics(); }
         @JavascriptInterface public void volumen(float v) { MainActivity.volumen(v); }
         @JavascriptInterface public String info() { return MainActivity.info(); }
     }

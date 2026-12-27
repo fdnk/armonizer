@@ -16,6 +16,8 @@ jobs:
         with: { node-version: 24 }
       - name: Medir el volumen de cada instrumento
         run: g++ -O2 -std=c++17 prototipo-android/pruebas/niveles.cpp -o /tmp/niveles && /tmp/niveles prototipo-audio/public/bancos/generaluser
+      - name: Medir la regularidad del metrónomo
+        run: g++ -O2 -std=c++17 prototipo-android/pruebas/metronomo.cpp -o /tmp/metronomo && /tmp/metronomo
       - name: Compilar la interfaz web
         working-directory: prototipo-audio
         run: |
@@ -75,6 +77,8 @@ jobs:
           # Armonía, un acorde y Base, para ver la interfaz con el motor nativo en marcha.
           adb shell input tap $((W*52/100)) $((H*8/100)); sleep 1; adb shell input tap $((W/2)) $((H*36/100)); sleep 1; adb exec-out screencap -p > app-3.png
           adb shell input tap $((W*70/100)) $((H*8/100)); sleep 1; adb exec-out screencap -p > app-4.png
+          # Metrónomo encendido y el disco girado, con el motor nativo.
+          adb shell input tap $((W*65/100)) $((H*15/100)); sleep 2; adb exec-out screencap -p > app-5.png
           adb logcat -d -s Armonizer:I AndroidRuntime:E DEBUG:F | tee registro-app.txt
           if grep -E "Uncaught|FATAL" registro-app.txt; then exit 1; fi
           grep -q "AUTOPRUEBA FIN" registro.txt

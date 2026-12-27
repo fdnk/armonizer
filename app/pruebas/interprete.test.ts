@@ -6,7 +6,7 @@ import type { Motor } from "../src/audio/motor.ts";
 function armar() {
   const sonando = new Map<string, number>(), ev: string[] = [];
   const motor: Motor = {
-    iniciar: async () => {}, elegirInstrumento: async () => {}, volumen: () => {}, reanudar: async () => true,
+    iniciar: async () => {}, elegirInstrumento: async () => {}, volumen: () => {}, reanudar: async () => true, clic() {}, cancelarClics() {},
     notaOn: (p, n) => { ev.push(`+${p[0]}${n}`); sonando.set(p + n, (sonando.get(p + n) ?? 0) + 1); },
     notaOff: (p, n) => { ev.push(`-${p[0]}${n}`); sonando.delete(p + n); },
     detenerTodo: () => sonando.clear(),

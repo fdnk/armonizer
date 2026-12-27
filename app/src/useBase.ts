@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { INTENSIDAD, type Interprete } from "./audio/Interprete.ts";
+import type { AjustesMetronomo, Metronomo } from "./audio/Metronomo.ts";
 import { Reproductor } from "./audio/Reproductor.ts";
 import type { Instrumento, Motor } from "./audio/motor.ts";
 import type { Acorde } from "./core/acordes.ts";
 import { EJEMPLOS, type EventoAcorde, Grabadora, type Progresion, sanearProgresiones } from "./core/progresion.ts";
+import { compas, compasesAlCerrar, periodo } from "./core/pulso.ts";
 import type { Tonalidad } from "./core/tonalidad.ts";
 
 /** Una progresión con el instrumento con que se grabó. */
@@ -19,7 +21,8 @@ function leer(): Base[] {
   } catch { return []; }
 }
 
-export function useBase(motor: Motor, interprete: Interprete, tonalidad: Tonalidad, instrumento: Instrumento) {
+export function useBase(motor: Motor, interprete: Interprete, tonalidad: Tonalidad, instrumento: Instrumento,
+  metronomo: Metronomo, ajustarMetronomo: (c: Partial<AjustesMetronomo>) => void) {
   const [bases, setBases] = useState(leer);
   const [elegida, setElegida] = useState<string>(() => leer()[0]?.id ?? ID_EJEMPLO);
   const [borrada, setBorrada] = useState<{ base: Base; lugar: number } | null>(null);
@@ -28,7 +31,12 @@ export function useBase(motor: Motor, interprete: Interprete, tonalidad: Tonalid
   const [parcial, setParcial] = useState<readonly EventoAcorde[]>([]);
   const [sonido, setSonido] = useState<{ indice: number; acorde: Acorde | null } | null>(null);
   const [falla, setFalla] = useState(false);
-  const grabadora = useRef<{ g: Grabadora; tonalidad: Tonalidad } | null>(null);
+  /** Cuenta previa: el tiempo que suena, desde 1. */
+  const [cuenta, setCuenta] = useState<number | null>(null);
+  /** Ya se tocó Terminar y falta llegar al final del compás. */
+  const [cerrando, setCerrando] = useState(false);
+  const grabadora = useRef<{ g: Grabadora; tonalidad: Tonalidad; cero: number | null } | null>(null);
+  const esperas = useRef<ReturnType<typeof setTimeout>[]>([]);
   const [reproductor] = useState(() => new Reproductor(interprete));
 
   useEffect(() => { reproductor.alCambiar = (indice, acorde) => setSonido(indice === null ? null : { indice, acorde }); }, [reproductor]);
@@ -52,12 +60,17 @@ export function useBase(motor: Motor, interprete: Interprete, tonalidad: Tonalid
   };
   const tocar = (b: Base, t: Tonalidad, desde?: number) => {
     void motor.elegirInstrumento(b.instrumento, "base").catch(() => {});
-    reproductor.iniciar(b, t, desde);
+    const momento = desde ?? performance.now();
+    if (b.pulso && b.pulso.tiempos !== metronomo.ajustes.tiempos) ajustarMetronomo({ tiempos: b.pulso.tiempos });
+    reproductor.iniciar(b, t, momento, b.pulso ? metronomo.ajustes.bpm / b.pulso.bpm : 1);
+    if (b.pulso) metronomo.alinear(momento);
   };
   const terminar = useCallback((seguir: boolean, momento = performance.now()) => {
     const en = grabadora.current;
     if (!en) return;
     grabadora.current = null;
+    esperas.current.forEach(clearTimeout); esperas.current = [];
+    setCuenta(null); setCerrando(false);
     const p = en.g.terminar(momento, `b${Date.now()}`);
     interprete.sonarAcorde([]);
     setGrabando(false); setParcial([]);
@@ -65,18 +78,42 @@ export function useBase(motor: Motor, interprete: Interprete, tonalidad: Tonalid
     const b: Base = { ...p, instrumento };
     guardar([b, ...leer()]); setElegida(b.id); setBorrada(null);
     if (seguir) tocar(b, en.tonalidad, momento);
-  }, [interprete, instrumento, reproductor]);
+  }, [interprete, instrumento, reproductor, metronomo, ajustarMetronomo]);
 
   return {
-    bases, ejemplo, actual, borrada, repetir, setRepetir, grabando, parcial, sonido, falla, avance: () => reproductor.avance,
+    bases, ejemplo, actual, borrada, repetir, setRepetir, grabando, cuenta, cerrando, parcial, sonido, falla, avance: () => reproductor.avance,
     alternar: () => { if (reproductor.sonando) reproductor.parar(); else tocar(actual, tonalidad); },
     parar: useCallback(() => reproductor.parar(), [reproductor]),
     grabar: () => {
       reproductor.parar(); interprete.sonarAcorde([]);
-      grabadora.current = { g: new Grabadora(tonalidad), tonalidad };
+      let cero: number | null = null;
+      if (metronomo.activo) {
+        // Un compás de cuenta, y se graba desde el siguiente.
+        const { bpm, tiempos } = metronomo.ajustes, inicio = metronomo.iniciar(), falta = inicio - performance.now();
+        cero = inicio + compas({ bpm, tiempos });
+        for (let i = 0; i <= tiempos; i++) esperas.current.push(setTimeout(() => setCuenta(i < tiempos ? i + 1 : null), falta + i * periodo(bpm)));
+        grabadora.current = { g: new Grabadora(tonalidad, { cero, pulso: { bpm, tiempos } }), tonalidad, cero };
+      } else grabadora.current = { g: new Grabadora(tonalidad), tonalidad, cero };
       setParcial([]); setGrabando(true);
     },
     terminar,
+    /** Con metrónomo, la vuelta se cierra al final del compás; sin él, en el momento. */
+    cerrar: (momento: number) => {
+      const en = grabadora.current;
+      if (!en) return;
+      if (en.cero === null || !en.g.parcial(momento).length) { terminar(true, momento); return; }
+      const p = metronomo.ajustes, fin = en.cero + compasesAlCerrar(momento - en.cero, p) * compas(p);
+      if (fin <= performance.now()) { terminar(true, fin); return; }
+      setCerrando(true);
+      esperas.current.push(setTimeout(() => terminar(true, fin), fin - performance.now()));
+    },
+    /** Momento en que empezó la vuelta que suena, si tiene pulso propio. */
+    inicioConPulso: () => (reproductor.sonando && actual.pulso ? reproductor.inicio : null),
+    acelerar: (bpm: number) => {
+      if (!reproductor.sonando || !actual.pulso) return;
+      reproductor.acelerar(bpm / actual.pulso.bpm);
+      metronomo.alinear(reproductor.inicio);
+    },
     /** La persona tocó o soltó un acorde. */
     anotar: (a: Acorde | null) => {
       const g = grabadora.current?.g;

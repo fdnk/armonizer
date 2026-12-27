@@ -1,5 +1,6 @@
 import { type Acorde, type Calidad, acordeDe } from "./acordes.ts";
 import { type Clase, clase } from "./notas.ts";
+import { type Pulso, BPM_MAX, BPM_MIN } from "./pulso.ts";
 import type { Tonalidad } from "./tonalidad.ts";
 
 /** Un acorde en el tiempo. Los tiempos van en milisegundos desde el comienzo. */
@@ -18,6 +19,8 @@ export interface Progresion {
   eventos: readonly EventoAcorde[];
   /** Largo de la vuelta: puede terminar después del último acorde. */
   duracion: number;
+  /** Si se grabó con metrónomo: la vuelta dura compases enteros y se puede cambiar de tempo. */
+  pulso?: Pulso;
 }
 
 export const acordeDeEvento = (e: EventoAcorde, t: Tonalidad): Acorde => acordeDe(t, clase(t.tonica + e.posicion), e.calidad);
@@ -29,13 +32,15 @@ export class Grabadora {
   private cero: number | null = null;
   private abierto: Omit<EventoAcorde, "duracion"> | null = null;
   private readonly tonalidad: Tonalidad;
-  constructor(tonalidad: Tonalidad) { this.tonalidad = tonalidad; }
+  private readonly pulso: Pulso | undefined;
+  /** Con metrónomo, el tiempo corre desde el primer compás después de la cuenta. */
+  constructor(tonalidad: Tonalidad, metronomo?: { cero: number; pulso: Pulso }) { this.tonalidad = tonalidad; this.cero = metronomo?.cero ?? null; this.pulso = metronomo?.pulso; }
 
-  /** El tiempo empieza a correr con el primer acorde: no queda silencio adelante. */
+  /** Sin metrónomo, el tiempo empieza a correr con el primer acorde: no queda silencio adelante. */
   tocar(raiz: Clase, calidad: Calidad, intensidad: number, ahora: number): void {
     this.cero ??= ahora;
     this.soltar(ahora);
-    this.abierto = { posicion: clase(raiz - this.tonalidad.tonica), calidad, inicio: ahora - this.cero, intensidad };
+    this.abierto = { posicion: clase(raiz - this.tonalidad.tonica), calidad, inicio: Math.max(0, ahora - this.cero), intensidad };
   }
   soltar(ahora: number): void {
     if (!this.abierto || this.cero === null) return;
@@ -50,17 +55,20 @@ export class Grabadora {
   /** null si no se tocó ningún acorde. */
   terminar(ahora: number, id: string): Progresion | null {
     this.soltar(ahora);
-    if (this.cero === null || !this.eventos.length) return null;
-    return { id, tonalidad: this.tonalidad, eventos: this.eventos, duracion: ahora - this.cero };
+    if (this.cero === null) return null;
+    const duracion = ahora - this.cero;
+    // Al cerrar en el compás anterior puede sobrar algo tocado después.
+    const eventos = this.eventos.map((e) => ({ ...e, duracion: Math.min(e.duracion, duracion - e.inicio) })).filter((e) => e.duracion >= MINIMO);
+    return eventos.length ? { id, tonalidad: this.tonalidad, eventos, duracion, ...(this.pulso && { pulso: this.pulso }) } : null;
   }
 }
 
-const compas = (posiciones: [number, Calidad][], ms: number): EventoAcorde[] =>
+const enCompases = (posiciones: [number, Calidad][], ms: number): EventoAcorde[] =>
   posiciones.map(([posicion, calidad], i) => ({ posicion, calidad, inicio: i * ms, duracion: ms, intensidad: 74 }));
 /** Para poder tocar encima de algo antes de grabar. */
 export const EJEMPLOS: readonly Progresion[] = [
-  { id: "ejemplo-mayor", tonalidad: { tonica: 0, modo: "mayor" }, duracion: 9600, eventos: compas([[0, "mayor"], [9, "menor"], [5, "mayor"], [7, "mayor"]], 2400) },
-  { id: "ejemplo-menor", tonalidad: { tonica: 9, modo: "menor" }, duracion: 9600, eventos: compas([[0, "menor"], [8, "mayor"], [5, "menor"], [7, "mayor"]], 2400) },
+  { id: "ejemplo-mayor", tonalidad: { tonica: 0, modo: "mayor" }, duracion: 9600, pulso: { bpm: 100, tiempos: 4 }, eventos: enCompases([[0, "mayor"], [9, "menor"], [5, "mayor"], [7, "mayor"]], 2400) },
+  { id: "ejemplo-menor", tonalidad: { tonica: 9, modo: "menor" }, duracion: 9600, pulso: { bpm: 100, tiempos: 4 }, eventos: enCompases([[0, "menor"], [8, "mayor"], [5, "menor"], [7, "mayor"]], 2400) },
 ];
 
 const finito = (x: unknown, min: number, max: number): x is number => typeof x === "number" && Number.isFinite(x) && x >= min && x <= max;
@@ -69,6 +77,7 @@ export function sanearProgresiones(x: unknown): Progresion[] {
   if (!Array.isArray(x)) return [];
   return x.filter((p): p is Progresion =>
     typeof p?.id === "string" && finito(p.duracion, 1, 36e5) && Number.isInteger(p.tonalidad?.tonica) && finito(p.tonalidad.tonica, 0, 11) && ["mayor", "menor"].includes(p.tonalidad.modo) &&
+    (p.pulso === undefined || (finito(p.pulso?.bpm, BPM_MIN, BPM_MAX) && Number.isInteger(p.pulso.tiempos) && finito(p.pulso.tiempos, 2, 6))) &&
     Array.isArray(p.eventos) && p.eventos.length > 0 && p.eventos.every((e: Partial<EventoAcorde> | null) => e && Number.isInteger(e.posicion) && finito(e.posicion, 0, 11) &&
       ["mayor", "menor", "disminuido"].includes(e.calidad!) && finito(e.inicio, 0, p.duracion) && finito(e.duracion, 1, p.duracion) && finito(e.intensidad, 1, 127)));
 }

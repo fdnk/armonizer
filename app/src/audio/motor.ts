@@ -11,6 +11,10 @@ export interface Motor {
   elegirInstrumento(i: Instrumento, parte?: "base"): Promise<void>;
   notaOn(parte: Parte, midi: number, intensidad: number): void;
   notaOff(parte: Parte, midi: number): void;
+  /** Golpe de metrónomo dentro de `enMs`, ubicado con precisión en el audio. */
+  clic(enMs: number, acento: boolean, volumen: number): void;
+  /** Descarta los golpes que todavía no sonaron. */
+  cancelarClics(): void;
   volumen(v: number): void;
   detenerTodo(): void;
   /** true si el audio está avanzando. */

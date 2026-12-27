@@ -14,12 +14,15 @@
 #include <string>
 #define TSF_IMPLEMENTATION
 #include "tsf.h"
+#include "metronomo.h"
 #include "niveles.h"
 
 namespace {
 constexpr int kInstrumentos = 4, kCanales = 3, kHz = 48000, kVoces = 48;
 
-struct Evento { enum Tipo : uint8_t { On, Off, Silencio } tipo; uint8_t instrumento, canal, nota; float intensidad; };
+struct Evento { enum Tipo : uint8_t { On, Off, Silencio, Clic, CancelarClics } tipo; uint8_t instrumento, canal, nota; float intensidad; int64_t cuandoNs = 0; };
+
+inline int64_t ahoraNs() { return std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
 
 /** Deja intacto lo normal y redondea los picos cuando suenan muchas notas juntas. */
 inline float limitar(float x) {
@@ -108,12 +111,14 @@ public:
 
     oboe::DataCallbackResult onAudioReady(oboe::AudioStream *s, void *datos, int32_t n) override {
         const auto t0 = std::chrono::steady_clock::now();
+        const int64_t t0Ns = ahoraNs();
         Evento e;
         while (cola_.sacar(e)) aplicar(e);
         auto *out = static_cast<float *>(datos);
         std::fill_n(out, n * 2, 0.0f);
         int voces = 0;
         for (tsf *f : bancos_) if (f) { tsf_render_float(f, out, n, 1); voces += tsf_active_voice_count(f); }
+        clics_.sumar(out, n, t0Ns);
         const float v = volumen_.load(std::memory_order_relaxed);
         float pico = pico_.load(std::memory_order_relaxed);
         for (int i = 0; i < n * 2; i++) {
@@ -142,10 +147,13 @@ private:
             // Se suelta en todos los bancos: el instrumento pudo cambiar con la nota apretada.
             case Evento::Off: for (tsf *f : bancos_) if (f) tsf_channel_note_off(f, e.canal, e.nota); break;
             case Evento::Silencio: for (tsf *f : bancos_) if (f) for (int c = 0; c < kCanales; c++) tsf_channel_sounds_off_all(f, c); break;
+            case Evento::Clic: clics_.agregar(e.cuandoNs, e.nota != 0, e.intensidad); break;
+            case Evento::CancelarClics: clics_.cancelar(); break;
         }
     }
     std::array<tsf *, kInstrumentos> bancos_{};
     Cola cola_;
+    ClicsMetronomo clics_{kHz};
     std::mutex mutex_;
     std::shared_ptr<oboe::AudioStream> salida_;
     std::unique_ptr<oboe::LatencyTuner> ajuste_;
@@ -176,5 +184,9 @@ JNI(void, soltar)(JNIEnv *, jclass, jint c, jint n) {
     if (valido(c, kCanales) && valido(n, 128)) motor.evento({Evento::Off, 0, uint8_t(c), uint8_t(n), 0});
 }
 JNI(void, silencio)(JNIEnv *, jclass) { motor.evento({Evento::Silencio, 0, 0, 0, 0}); }
+JNI(void, clic)(JNIEnv *, jclass, jfloat enMs, jboolean acento, jfloat v) {
+    motor.evento({Evento::Clic, 0, 0, uint8_t(acento ? 1 : 0), std::clamp(v, 0.0f, 1.0f), ahoraNs() + int64_t(std::clamp(enMs, 0.0f, 1000.0f) * 1e6)});
+}
+JNI(void, cancelarClics)(JNIEnv *, jclass) { motor.evento({Evento::CancelarClics, 0, 0, 0, 0}); }
 JNI(void, volumen)(JNIEnv *, jclass, jfloat v) { motor.volumen(v); }
 JNI(jstring, info)(JNIEnv *env, jclass) { return env->NewStringUTF(motor.info().c_str()); }

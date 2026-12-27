@@ -69,6 +69,7 @@ jobs:
           adb logcat -d -s Armonizer:I AndroidRuntime:E DEBUG:F | tee registro.txt
           # Ahora la app como la abre una persona.
           adb shell am force-stop io.github.fdnk.armonizer
+          sleep 3 # el inicio del teléfono vuelve al frente y puede tapar a la app si se abre enseguida
           adb logcat -c
           adb shell am start -W -n io.github.fdnk.armonizer/.MainActivity
           sleep 5; adb exec-out screencap -p > app-1.png
@@ -79,7 +80,13 @@ jobs:
           adb shell input tap $((W*70/100)) $((H*8/100)); sleep 1; adb exec-out screencap -p > app-4.png
           # Metrónomo encendido y el disco girado, con el motor nativo.
           adb shell input tap $((W*65/100)) $((H*15/100)); sleep 2; adb exec-out screencap -p > app-5.png
+          adb logcat -d > registro-completo.txt
           adb logcat -d -s Armonizer:I AndroidRuntime:E DEBUG:F | tee registro-app.txt
+          # Sin esto, una app cerrada pasaría por buena.
+          adb shell dumpsys activity activities | grep -E "ResumedActivity" | tee frente.txt
+          grep -q "io.github.fdnk.armonizer/.MainActivity" frente.txt
+          adb shell pidof io.github.fdnk.armonizer
+          if grep -E "Process io.github.fdnk.armonizer .*has died|am_crash|Killing .*fdnk" registro-completo.txt; then exit 1; fi
           if grep -E "Uncaught|FATAL" registro-app.txt; then exit 1; fi
           grep -q "AUTOPRUEBA FIN" registro.txt
           [ "$(grep -c "AUTOPRUEBA .*: bien" registro.txt)" = 4 ]

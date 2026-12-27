@@ -23,6 +23,9 @@ const DIATONICOS: Record<Modo, readonly Calidad[]> = {
   menor: ["menor", "disminuido", "mayor", "menor", "menor", "mayor", "mayor"],
 };
 
+/** Calidad del acorde propio de un grado, de 1 a 7. */
+export const calidadDiatonica = (modo: Modo, grado: number): Calidad => DIATONICOS[modo][grado - 1]!;
+
 const apilar = (raiz: Nombre, c: Clase, calidad: Calidad): NotaDeAcorde[] =>
   TRIADA[calidad].map((d, i) => ({ clase: clase(c + d), papel: PAPELES[i]!, nombre: escribirCon(raiz.letra + i * 2, c + d) }));
 const alteraciones = (notas: NotaDeAcorde[]): number => notas.reduce((s, x) => s + Math.abs(x.nombre.alteracion), 0);

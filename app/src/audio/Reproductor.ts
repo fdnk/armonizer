@@ -82,7 +82,7 @@ export class Reproductor {
   }
   private sonar(i: number): void {
     this.actual = i;
-    const e = this.progresion!.eventos[i], a = e ? acordeDeEvento(e, this.tonalidad) : null;
+    const e = this.progresion!.eventos[i], a = e ? acordeDeEvento(e, this.tonalidad, this.progresion!.tonalidad.modo) : null;
     this.interprete.sonarAcorde(a ? midiAcorde(a) : [], "base");
     this.alCambiar(i, a);
   }

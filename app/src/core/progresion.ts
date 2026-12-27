@@ -1,7 +1,7 @@
-import { type Acorde, type Calidad, acordeDe } from "./acordes.ts";
+import { type Acorde, type Calidad, acordeDe, calidadDiatonica } from "./acordes.ts";
 import { type Clase, clase } from "./notas.ts";
 import { type Pulso, BPM_MAX, BPM_MIN, periodo } from "./pulso.ts";
-import type { Tonalidad } from "./tonalidad.ts";
+import { type Modo, type Tonalidad, distancias } from "./tonalidad.ts";
 
 /** Un acorde en el tiempo. Los tiempos van en milisegundos desde el comienzo. */
 export interface EventoAcorde {
@@ -23,7 +23,15 @@ export interface Progresion {
   pulso?: Pulso;
 }
 
-export const acordeDeEvento = (e: EventoAcorde, t: Tonalidad): Acorde => acordeDe(t, clase(t.tonica + e.posicion), e.calidad);
+/**
+ * Acorde que corresponde a un evento grabado. Si la base se grabó en el otro modo, cada acorde propio de la
+ * escala pasa al mismo grado de la nueva; los ajenos quedan igual. Lo grabado no se modifica: al volver, es el mismo.
+ */
+export function acordeDeEvento(e: EventoAcorde, t: Tonalidad, grabadaEn: Modo = t.modo): Acorde {
+  const g = grabadaEn === t.modo ? 0 : distancias(grabadaEn).indexOf(e.posicion) + 1;
+  const propio = g > 0 && (e.calidad === calidadDiatonica(grabadaEn, g) || (grabadaEn === "menor" && g === 5 && e.calidad === "mayor"));
+  return propio ? acordeDe(t, clase(t.tonica + distancias(t.modo)[g - 1]!), calidadDiatonica(t.modo, g)) : acordeDe(t, clase(t.tonica + e.posicion), e.calidad);
+}
 
 const MINIMO = 60;
 /** Registra qué acordes se tocan y cuándo. No guarda audio ni conoce el motor de sonido. */

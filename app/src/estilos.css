@@ -22,7 +22,6 @@ button:disabled { opacity: .45; cursor: default; } .principal:disabled { opacity
 .marca-app { width: 38px; height: 38px; flex: none; }
 .m1 { fill: var(--marfil); } .m2 { fill: var(--laton); stroke: var(--fondo); stroke-width: 2; stroke-linejoin: round; }
 .redondo { width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; flex: none; padding: 0; }
-.base { box-shadow: inset 0 0 0 1.5px var(--linea); } .base .icono { fill: currentColor; stroke-width: 1; width: 20px; }
 .activa { background: var(--laton) !important; color: var(--tinta) !important; box-shadow: none; }
 
 .opciones { display: flex; background: var(--base); border-radius: var(--radio); padding: 3px; }
@@ -34,95 +33,79 @@ button:disabled { opacity: .45; cursor: default; } .principal:disabled { opacity
 .tono small { color: var(--suave); font-size: 13px; line-height: 1.1; font-weight: 450; }
 .elegir-tono { text-align: left; padding: 2px 0; } .elegir-tono small { display: block; }
 .elegir-tono span { display: flex; align-items: center; gap: 4px; font-size: clamp(18px, 5.8vw, 23px); line-height: 1.2; font-weight: 600; letter-spacing: -.01em; white-space: nowrap; }
-.metro { display: flex; border-radius: var(--radio); box-shadow: inset 0 0 0 1.5px var(--linea); overflow: hidden; flex: none; }
-.metro-llave { width: 46px; display: grid; place-items: center; padding: 0; border-right: 1.5px solid var(--linea); }
-.metro-tempo { padding: 0 12px; min-width: 88px; display: grid; align-content: center; justify-items: center; gap: 5px; font-weight: 600; font-size: 18px; line-height: 1; font-variant-numeric: tabular-nums; }
-.metro.encendido { box-shadow: inset 0 0 0 1.5px var(--laton); } .encendido .metro-llave { background: var(--laton); color: var(--tinta); border-color: var(--laton); }
+.ficha-boton { display: flex; align-items: center; gap: 4px; padding: 0 12px 0 16px; border-radius: var(--radio); background: var(--panel); font-weight: 550; flex: none; }
+.estado { padding: 0 16px; color: var(--suave); } .estado.error { color: var(--coral); }
 .pulsos { display: flex; gap: 5px; } .pulsos i { width: 6px; height: 6px; border-radius: 50%; background: var(--linea); } .pulsos .suena { background: var(--marfil); } .pulsos .fuerte.suena { background: var(--laton); }
 
 .escena { flex: 1; min-height: 0; margin: 0 -8px; container-type: size; display: grid; place-items: center; }
-.dial { position: relative; width: min(100cqw, 100cqh); aspect-ratio: 1; }
-.esquina { position: absolute; color: var(--suave); box-shadow: inset 0 0 0 1.5px var(--linea); }
-.esquina:active { background: var(--alto); color: var(--marfil); }
-.izquierda { left: 0; bottom: 0; } .derecha { right: 0; bottom: 0; } .arriba { right: 0; top: 0; }
+.dial { position: relative; width: min(100cqw, 100cqh * 400 / 440); aspect-ratio: 400 / 440; }
 .poligono { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; overflow: visible; }
 .poligono text { text-anchor: middle; font-weight: 600; pointer-events: none; }
 .disco { transform-origin: 200px 200px; }
 .cuerpo { fill: var(--base); stroke: var(--linea); stroke-width: 1.5; }
-.graduacion { stroke: #7d92cc; stroke-width: 1.3; stroke-linecap: round; fill: none; pointer-events: none; }
-.indice { fill: var(--laton); pointer-events: none; }
-.agarre { fill: transparent; } .agarre, .figura, .cromatico { cursor: grab; } .agarrado * { cursor: grabbing; }
-.cromatico { fill: #18254f; stroke: var(--linea); stroke-width: 1.2; }
-.figura { transform-origin: 200px 200px; transition: transform .3s cubic-bezier(.6, 0, .2, 1); }
-.figura polygon { fill: #324a91; stroke: #a9baf0; stroke-width: 2; stroke-linejoin: round; }
-.triada { fill: var(--laton); fill-opacity: .16; stroke: var(--laton); stroke-width: 4; stroke-linejoin: round; pointer-events: none; }
-.centro { pointer-events: none; } .centro text { fill: var(--marfil); letter-spacing: -.01em; } .centro .chico { font-size: 16px; font-weight: 450; fill: #d5def6; letter-spacing: 0; }
+.graduacion { stroke: #5f76b8; stroke-width: 1.2; stroke-linecap: round; fill: none; pointer-events: none; }
+.figura { fill: #2f4a96; stroke: #a9baf0; stroke-width: 2; stroke-linejoin: round; }
+.cuerpo, .figura { cursor: grab; } .bloqueada .cuerpo, .bloqueada .figura { cursor: default; } .agarrado * { cursor: grabbing; }
+.cartel { pointer-events: none; } .cartel path { fill: var(--laton); } .cartel text { fill: var(--tinta); font-size: 17px; font-weight: 700; }
+.flecha { fill: none; stroke: var(--suave); stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; opacity: .75; pointer-events: none; transition: opacity .2s; } .bloqueada .flecha { opacity: .12; }
+.centro { pointer-events: none; } .centro text { fill: var(--marfil); letter-spacing: -.01em; } .centro .chico { font-size: 15px; font-weight: 450; fill: #d5def6; letter-spacing: 0; }
 [role=button] { cursor: pointer; outline: none; }
-.nota .cara { fill: var(--ebano); stroke: #6f83bd; stroke-width: 1.5; }
-.nota .nombre { fill: var(--suave); }
-.nota .grado { fill: #56608a; font-size: 12px; font-weight: 550; }
-.nota.propia .cara { fill: var(--marfil); stroke: none; }
-.nota.propia .nombre { fill: var(--tinta); }
-.nota.tonica .cara { stroke: var(--laton); stroke-width: 4; }
-.nota .ficha { transition: transform .12s ease-out; }
-.nota .onda { fill: none; stroke: var(--marfil); stroke-width: 2.5; opacity: 0; }
-.nota.suena .ficha { transform: scale(1.1); transition: none; } .nota.suena .onda { opacity: 1; }
-.nota.ajena.suena .cara { fill: var(--alto); stroke: var(--marfil); } .nota.ajena.suena .nombre { fill: var(--marfil); }
-.nota.fundamental .cara { fill: var(--laton); stroke: none; }
-.nota.fundamental .nombre { fill: var(--tinta); } .nota.fundamental .grado { fill: var(--tinta); }
-.nota.tercera .cara, .nota.quinta .cara { fill: var(--marfil); stroke-width: 5; }
-.nota.tercera .nombre, .nota.quinta .nombre { fill: var(--tinta); }
-.nota.tercera .cara { stroke: var(--coral); } .nota.quinta .cara { stroke: var(--menta); }
-.marca circle { fill: var(--ebano); stroke: var(--linea); } .marca text { fill: var(--marfil); font-size: 11px; }
-.acorde .zona { fill: transparent; }
-.acorde .cara { fill: var(--tinta); stroke: #a9baf0; stroke-width: 1.5; } .acorde text { fill: var(--marfil); font-size: 26px; font-weight: 500; }
-.acorde.ajeno .cara { fill: #18254f; stroke: var(--linea); stroke-dasharray: 3 4; } .acorde.ajeno text { fill: var(--suave); }
-.acorde.activo .cara { fill: var(--laton); stroke: none; } .acorde.activo text { fill: var(--tinta); }
-.nota:focus-visible .cara, .acorde:focus-visible .cara { stroke: var(--laton); stroke-width: 4; stroke-dasharray: none; }
+.led { pointer-events: none; } .led text { font-size: 13px; font-weight: 400; fill: #8fa2de; }
+.luz { fill: #14214d; stroke: #5a73c2; stroke-width: 1.2; } .halo { opacity: 0; }
+.led.fundamental { --luz: var(--laton); } .led.tercera { --luz: var(--coral); } .led.quinta { --luz: var(--menta); }
+.led:is(.fundamental, .tercera, .quinta) :is(.luz, .halo) { fill: var(--luz); stroke: rgb(255 255 255 / .5); } .led:is(.fundamental, .tercera, .quinta) .halo { opacity: .3; stroke: none; } .led:is(.fundamental, .tercera, .quinta) text { fill: #e3e9fb; }
+.ficha { transition: transform .12s ease-out; }
+.nota .cara { fill: var(--ebano); stroke: #4a5f9f; stroke-width: 1.5; } .nota text { fill: #8c9ccb; font-weight: 400; }
+.nota.propia .cara, .acorde .cara { fill: var(--marfil); stroke: none; } .nota.propia text, .acorde text { fill: var(--tinta); font-weight: 600; }
+.nota.suena .ficha, .acorde.activo .ficha { transform: scale(1.08); transition: none; }
+.nota.suena .cara, .acorde.activo .cara { fill: var(--laton); stroke: none; } .nota.suena text { fill: var(--tinta); }
+.acorde { color: var(--tinta); } .acorde.afuera .cara { stroke: var(--fondo); stroke-width: 4; }
+.paso { pointer-events: none; } .paso .cara { fill: #24387a; stroke: var(--linea); stroke-width: 1.5; } .paso text { fill: var(--marfil); font-size: 19px; } .paso.elegida .cara { fill: var(--marfil); } .paso.elegida text { fill: var(--tinta); }
+.nota:focus-visible .cara, .acorde:focus-visible .cara { stroke: var(--laton); stroke-width: 4; }
+
+/* Los símbolos del mar, con los colores de la app. */
+.simbolo { --t1: #e06f4d; --t2: #2f6fd6; --t3: #1f9a7f; --t4: #c98a22; --ojo: var(--marfil); }
+.simbolo .t1 { fill: var(--t1); } .simbolo .t2 { fill: var(--t2); } .simbolo .t3 { fill: var(--t3); } .simbolo .t4 { fill: var(--t4); } .simbolo .ojo { fill: var(--ojo); }
+.acorde.activo .simbolo, .tira .activo .simbolo { --t1: currentColor; --t2: currentColor; --t3: currentColor; --t4: currentColor; --ojo: var(--laton); }
+.tira .simbolo, .explica .simbolo, .signos .simbolo { --t1: var(--coral); --t2: #7fb0ff; --t3: var(--menta); --t4: var(--laton); --ojo: var(--panel); flex: none; }
 
 .explica { min-height: 44px; font-size: 15px; line-height: 1.45; text-align: center; display: grid; align-content: center; justify-items: center; text-wrap: balance; color: var(--suave); }
-.explica p { max-width: 46ch; } .explica b { color: var(--marfil); font-weight: 600; } .explica .sg { font-size: 19px; line-height: 1; }
+.explica p { max-width: 46ch; } .explica b { color: var(--marfil); font-weight: 600; }
+.sentido { display: inline-flex; align-items: center; gap: 6px; } .sentido .simbolo { width: 18px; height: 18px; color: var(--marfil); }
 .notas-acorde { font-size: clamp(12px, 3.6vw, 15px); display: flex; flex-wrap: wrap; justify-content: center; gap: 0 10px; }
 .notas-acorde span { white-space: nowrap; }
 .notas-acorde span::before { content: ""; display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 5px; background: var(--laton); }
 .notas-acorde .tercera::before { background: var(--coral); } .notas-acorde .quinta::before { background: var(--menta); }
-.rotulo { font-size: 14px; line-height: 1.3; }
-.tira { width: 100%; overflow-x: auto; scrollbar-width: none; margin-top: 4px; border-radius: 8px; background: var(--base); }
-.tira ol { list-style: none; padding: 0; height: 32px; position: relative; }
+.tira { flex: none; width: 100%; overflow-x: auto; scrollbar-width: none; border-radius: 8px; background: var(--base); }
+.tira ol { list-style: none; padding: 0; height: 40px; position: relative; }
 .tira li { position: absolute; top: 0; bottom: 0; padding-right: 2px; font-weight: 600; font-size: 15px; }
-.tira li span { display: grid; place-items: center; height: 100%; overflow: hidden; white-space: nowrap; border-radius: 6px; background: var(--alto); }
+.tira li span { display: flex; align-items: center; justify-content: center; gap: 5px; height: 100%; overflow: hidden; white-space: nowrap; border-radius: 6px; background: var(--alto); }
+.tira .simbolo { width: 17px; height: 17px; }
 .tira li.activo span { background: var(--laton); color: var(--tinta); }
 .tira u { position: absolute; top: 0; bottom: 0; width: 1px; background: var(--linea); }
 .tira i { position: absolute; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: var(--marfil); }
 
-.opciones-armonia { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 52px; white-space: nowrap; }
 .llave { padding: 0; display: flex; align-items: center; gap: 10px; text-align: left; }
 .llave i { width: 42px; height: 24px; border-radius: 12px; background: var(--base); box-shadow: inset 0 0 0 1.5px var(--linea); position: relative; flex: none; }
 .llave i::after { content: ""; position: absolute; left: 4px; top: 4px; width: 16px; height: 16px; border-radius: 50%; background: var(--suave); transition: transform .15s; }
 .llave[aria-checked=true] i { background: var(--laton); box-shadow: none; } .llave[aria-checked=true] i::after { transform: translateX(18px); background: var(--tinta); }
-.dominante { display: flex; align-items: center; gap: 8px; } .dominante .opciones button { width: 44px; font-size: 22px; line-height: 1; padding: 0; }
-.transporte { display: flex; gap: 8px; min-height: 52px; align-items: center; }
-.transporte button, .accion { flex: 1; display: flex; align-items: center; justify-content: center; gap: 8px; border-radius: var(--radio); background: var(--panel); min-height: 48px; font-weight: 600; padding: 0 12px; }
-.transporte .corto { flex: 0 0 48px; padding: 0; } .transporte .corto[aria-pressed=true] { color: var(--laton); } .transporte .corto[aria-pressed=false] { color: var(--suave); background: none; box-shadow: inset 0 0 0 1.5px var(--linea); }
-.transporte button:not(.corto) .icono, .accion .icono { fill: currentColor; stroke-width: 1; width: 20px; }
-.largo { flex-direction: column; gap: 0 !important; line-height: 1.05; } .largo b { font-size: 18px; } .largo small { font-size: 12px; font-weight: 500; }
+.transporte { display: flex; gap: 8px; padding-bottom: max(12px, env(safe-area-inset-bottom)); }
+.transporte button, .accion { flex: 1; display: flex; align-items: center; justify-content: center; gap: 8px; border-radius: var(--radio); background: var(--panel); min-height: 52px; font-weight: 600; padding: 0 8px; white-space: nowrap; }
+.cabecera .icono { width: 28px; height: 28px; stroke-width: 3; }
+.transporte .icono, .accion .icono { fill: currentColor; stroke-width: 1; width: 20px; }
+.transporte .tempo-boton { flex-direction: column; gap: 6px; line-height: 1; font-variant-numeric: tabular-nums; } .tempo-boton.encendido { box-shadow: inset 0 0 0 1.5px var(--laton); }
 .rec { width: 12px; height: 12px; border-radius: 50%; background: var(--coral); flex: none; }
 .transporte .terminar { background: var(--coral); color: var(--tinta); }
 
-.sonido { background: var(--base); margin: 0 calc(-1 * max(14px, env(safe-area-inset-right))) 0 calc(-1 * max(14px, env(safe-area-inset-left)));
-  padding: 8px 14px max(8px, env(safe-area-inset-bottom)); }
-.instrumentos { background: none; padding: 0; gap: 4px; }
-.instrumentos button { display: grid; justify-items: center; gap: 2px; padding: 6px 2px; font-size: 14px; }
-.instrumentos button[aria-pressed=true] { background: var(--panel); } .instrumentos [aria-pressed=true] .icono { color: var(--laton); }
+.instrumentos { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.instrumentos button { display: flex; align-items: center; gap: 10px; min-height: 56px; padding: 0 16px; border-radius: var(--radio); background: var(--alto); font-weight: 600; }
+.instrumentos button[aria-pressed=true] { background: var(--laton); color: var(--tinta); }
 .volumen { display: flex; align-items: center; gap: 10px; min-height: 44px; }
 input[type=range] { flex: 1; width: 100%; appearance: none; height: 44px; background: none; cursor: pointer; }
 input[type=range]::-webkit-slider-runnable-track { height: 4px; border-radius: 2px; background: linear-gradient(90deg, var(--laton) var(--v), var(--alto) var(--v)); }
 input[type=range]::-moz-range-track { height: 4px; border-radius: 2px; background: linear-gradient(90deg, var(--laton) var(--v), var(--alto) var(--v)); }
 input[type=range]::-webkit-slider-thumb { appearance: none; width: 22px; height: 22px; margin-top: -9px; border-radius: 50%; background: var(--marfil); }
 input[type=range]::-moz-range-thumb { width: 22px; height: 22px; border: 0; border-radius: 50%; background: var(--marfil); }
-.estado { font-size: 13px; color: var(--suave); white-space: nowrap; display: flex; align-items: center; gap: 6px; }
-.estado::before { content: ""; width: 7px; height: 7px; border-radius: 50%; box-shadow: 0 0 0 1.5px currentColor; }
-.estado.listo::before { background: var(--menta); box-shadow: none; } .estado.error { color: var(--coral); }
 
 .hoja { width: min(100%, 480px); max-width: none; max-height: 94%; margin: auto auto 0; padding: 0; border: 0; border-radius: 16px 16px 0 0; background: var(--panel); color: var(--marfil); }
 .hoja::backdrop { background: rgb(8 13 32 / .6); }
@@ -132,16 +115,15 @@ input[type=range]::-moz-range-thumb { width: 22px; height: 22px; border: 0; bord
 .hoja .accion { background: var(--alto); }
 .tonicas { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
 .tonicas button { min-height: 52px; border-radius: var(--radio); background: var(--alto); font-size: 18px; font-weight: 600; } .tonicas button[aria-pressed=true] { background: var(--laton); color: var(--tinta); }
-.trasladar { display: flex; align-items: center; gap: 8px; } .trasladar span { flex: 1; } .trasladar b { display: block; font-weight: 600; } .trasladar small { font-size: 14px; color: var(--suave); }
-.trasladar .redondo, .tempo .redondo { background: var(--alto); }
+.tempo .redondo { background: var(--alto); }
 .tempo { display: flex; align-items: center; justify-content: space-between; } .tempo output { text-align: center; line-height: 1.1; } .tempo b { display: block; font-size: 60px; font-weight: 600; letter-spacing: -.03em; line-height: 1; font-variant-numeric: tabular-nums; } .tempo small { font-size: 14px; color: var(--suave); }
 .tempo .redondo { width: 52px; height: 52px; }
 .hoja .pulsos { justify-content: center; gap: 12px; } .hoja .pulsos i { width: 12px; height: 12px; }
 .par { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; } .marcar:active { background: var(--linea) !important; }
 .ayuda, .creditos { font-size: 14px; color: var(--suave); } .creditos a { color: var(--marfil); }
-.signos { list-style: none; padding: 0; display: flex; flex-wrap: wrap; gap: 6px 18px; } .signos li { display: flex; align-items: center; gap: 8px; }
-.signos b { width: 32px; height: 32px; border-radius: 50%; background: var(--tinta); box-shadow: inset 0 0 0 1.5px var(--linea); display: grid; place-items: center; font-size: 20px; line-height: 1; font-weight: 500; }
-.bases { list-style: none; padding: 0; display: grid; gap: 8px; max-height: 46vh; overflow-y: auto; }
+.signos { list-style: none; padding: 0; display: grid; gap: 8px; } .signos li { display: flex; align-items: center; gap: 12px; } .signos span { color: var(--suave); font-size: 15px; } .signos b { color: var(--marfil); font-weight: 600; } .signos .simbolo { width: 24px; height: 24px; }
+.hoja > div > .icono { justify-self: center; margin: -8px 0; color: var(--suave); } .hoja .tira li span { background: var(--linea); }
+.bases { list-style: none; padding: 0; display: grid; gap: 8px; max-height: 34vh; overflow-y: auto; }
 .bases li { display: flex; align-items: center; gap: 6px; } .bases li > button:first-child { flex: 1; text-align: left; padding: 10px 14px; border-radius: var(--radio); background: var(--alto); }
 .bases b { display: block; font-size: 17px; font-weight: 600; line-height: 1.3; } .bases small { font-size: 14px; color: var(--suave); } .bases [aria-pressed=true] { box-shadow: inset 0 0 0 2px var(--laton); }
 .borrada button { color: var(--laton); font-weight: 600; text-decoration: underline; }
@@ -155,23 +137,21 @@ input[type=range]::-moz-range-thumb { width: 22px; height: 22px; border: 0; bord
 
 /* Horizontal y PC */
 @media (min-aspect-ratio: 1/1) {
-  .app { display: grid; grid-template: auto auto auto auto minmax(0, 1fr) / minmax(0, 1fr) minmax(300px, 380px); column-gap: clamp(16px, 4vw, 64px); max-width: 1320px; margin: 0 auto; }
+  .app { display: grid; grid-template: auto auto minmax(0, 1fr) auto auto / minmax(0, 1fr) minmax(300px, 380px); column-gap: clamp(16px, 4vw, 64px); max-width: 1320px; margin: 0 auto; }
   .escena { grid-area: 1 / 1 / -1 / 2; margin: 0 0 8px; }
-  .cabecera, .tono, .explica, .opciones-armonia, .transporte, .sonido { grid-column: 2; }
-  .sonido { align-self: end; margin: 0; border-radius: 14px; margin-bottom: 14px; grid-row: 5; }
+  .cabecera, .tono, .explica, .tira, .transporte { grid-column: 2; }
+  .hoja .tira { grid-column: auto; }
   .bienvenida { flex-direction: row; justify-content: flex-end; } .bienvenida > div { width: min(46%, 480px); align-content: center; padding: 24px clamp(24px, 4vw, 56px); }
   .bienvenida .marca-app { width: auto; height: 118vh; left: 27%; bottom: auto; top: 50%; translate: -50% -50%; }
   .hoja { margin: auto; border-radius: 16px; }
 }
 @media (min-aspect-ratio: 1/1) and (min-height: 600px) {
-  .app { row-gap: 24px; padding-block: 28px; grid-template-rows: 1fr auto auto auto minmax(52px, auto) auto 1fr; }
-  .cabecera { grid-row: 2; } .tono { grid-row: 3; } .explica { grid-row: 4; min-height: 84px; font-size: 17px; } .notas-acorde { font-size: 16px; } .opciones-armonia, .transporte { grid-row: 5; } .sonido { grid-row: 6; margin-bottom: 0; padding: 14px 16px 10px; }
+  .app { row-gap: 24px; padding-block: 28px; grid-template-rows: 1fr auto auto auto auto auto 1fr; }
+  .cabecera { grid-row: 2; } .tono { grid-row: 3; } .explica { grid-row: 4; min-height: 84px; font-size: 17px; } .notas-acorde { font-size: 16px; } .app > .tira { grid-row: 5; } .transporte { grid-row: 6; }
   .elegir-tono span { font-size: 30px; }
 }
-@media (min-aspect-ratio: 1/1) and (max-height: 420px) { .app { gap: 4px 20px; } .explica { min-height: 40px; font-size: 14px; line-height: 1.25; } .opciones-armonia { min-height: 44px; } .transporte { min-height: 44px; } .transporte button { min-height: 44px; } .instrumentos .icono { display: none; } .sonido { padding: 4px 10px; margin-bottom: 6px; } .volumen, .instrumentos button { min-height: 40px; } }
-@media (max-aspect-ratio: 1/1) and (max-height: 760px) { .app { gap: 5px; } .instrumentos .icono { display: none; } .instrumentos button { align-content: center; } .sonido { padding-top: 6px; padding-bottom: max(4px, env(safe-area-inset-bottom)); } }
+@media (min-aspect-ratio: 1/1) and (max-height: 420px) { .app { gap: 6px 20px; } .explica { font-size: 14px; line-height: 1.3; } .transporte button { min-height: 46px; } }
+@media (max-aspect-ratio: 1/1) and (max-height: 620px) { .app { gap: 5px; } .tira ol { height: 34px; } .transporte button { min-height: 48px; } .transporte { padding-bottom: max(8px, env(safe-area-inset-bottom)); } }
 @media (min-width: 600px) and (max-aspect-ratio: 1/1) { .explica { font-size: 19px; min-height: 64px; } .notas-acorde { font-size: 19px; } .app { padding-top: 20px; gap: 14px; } }
-@media (max-width: 340px) { .opciones-armonia { font-size: 15px; } .llave { gap: 8px; } .dominante { gap: 6px; } .dominante .opciones button { width: 40px; } }
-/* En pantallas muy bajas mandan las notas; el volumen queda en las teclas del teléfono. */
-@media (max-aspect-ratio: 1/1) and (max-height: 600px) { .volumen:has(.listo) { display: none; } }
+@media (max-width: 340px) { .explica { font-size: 14px; } .tira .simbolo { display: none; } }
 @media (prefers-reduced-motion: reduce) { *, ::backdrop { animation: none !important; transition: none !important; } }

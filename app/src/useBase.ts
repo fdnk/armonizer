@@ -21,7 +21,7 @@ function leer(): Base[] {
   } catch { return []; }
 }
 
-export function useBase(motor: Motor, interprete: Interprete, tonalidad: Tonalidad, instrumento: Instrumento,
+export function useBase(motor: Motor, interprete: Interprete, tonalidad: Tonalidad, preferido: Instrumento,
   metronomo: Metronomo, ajustarMetronomo: (c: Partial<AjustesMetronomo>) => void) {
   const [bases, setBases] = useState(leer);
   const [elegida, setElegida] = useState<string>(() => leer()[0]?.id ?? ID_EJEMPLO);
@@ -35,7 +35,7 @@ export function useBase(motor: Motor, interprete: Interprete, tonalidad: Tonalid
   const [cuenta, setCuenta] = useState<number | null>(null);
   /** Ya se tocó Terminar y falta llegar al final del compás. */
   const [cerrando, setCerrando] = useState(false);
-  const grabadora = useRef<{ g: Grabadora; tonalidad: Tonalidad; cero: number; fin: number | null } | null>(null);
+  const grabadora = useRef<{ g: Grabadora; tonalidad: Tonalidad; cero: number } | null>(null);
   /** Compás que se está grabando, desde 1. */
   const [compasActual, setCompasActual] = useState(1);
   const cierre = useRef(-Infinity);
@@ -59,8 +59,10 @@ export function useBase(motor: Motor, interprete: Interprete, tonalidad: Tonalid
   }, [grabando, metronomo]);
 
   // El ejemplo sigue al modo elegido: en una tonalidad menor propone acordes de esa escala.
-  const ejemplo: Base = { ...EJEMPLOS.find((e) => e.tonalidad.modo === tonalidad.modo)!, id: ID_EJEMPLO, instrumento: "pad" };
+  const ejemplo: Base = { ...EJEMPLOS.find((e) => e.tonalidad.modo === tonalidad.modo)!, id: ID_EJEMPLO, instrumento: preferido };
   const actual = bases.find((b) => b.id === elegida) ?? ejemplo;
+  /** Los acordes suenan con el instrumento de la base elegida. */
+  const { instrumento } = actual;
 
   const guardar = (b: Base[]) => {
     setBases(b);
@@ -93,32 +95,36 @@ export function useBase(motor: Motor, interprete: Interprete, tonalidad: Tonalid
   useEffect(() => { cerrarVuelta.current = terminar; }, [terminar]);
 
   return {
-    bases, ejemplo, actual, borrada, repetir, setRepetir, grabando, cuenta, cerrando, compasActual, parcial, sonido, falla, avance: () => reproductor.avance,
+    instrumento, bases, ejemplo, actual, borrada, repetir, setRepetir, grabando, cuenta, cerrando, compasActual, parcial, sonido, falla, avance: () => reproductor.avance,
     alternar: () => { if (reproductor.sonando) reproductor.parar(); else tocar(actual, tonalidad); },
     parar: useCallback(() => reproductor.parar(), [reproductor]),
-    /** Cuenta un compás y graba desde el siguiente. Con `compases`, la vuelta se cierra sola. */
-    grabar: (compases: number) => {
+    /** Cuenta un compás y graba desde el siguiente. */
+    grabar: () => {
       reproductor.parar(); interprete.sonarAcorde([]);
       const { bpm, tiempos } = metronomo.ajustes, pulso = { bpm, tiempos }, inicio = metronomo.iniciar(), falta = inicio - performance.now();
-      const cero = inicio + compas(pulso), fin = compases ? cero + compases * compas(pulso) : null;
+      const cero = inicio + compas(pulso);
       for (let i = 0; i <= tiempos; i++) esperas.current.push(setTimeout(() => setCuenta(i < tiempos ? i + 1 : null), falta + i * periodo(bpm)));
-      if (fin !== null) esperas.current.push(setTimeout(() => cerrarVuelta.current(true, fin), fin - performance.now()));
-      grabadora.current = { g: new Grabadora(tonalidad, { cero, pulso }), tonalidad, cero, fin };
+      grabadora.current = { g: new Grabadora(tonalidad, { cero, pulso }), tonalidad, cero };
       setParcial([]); setCompasActual(1); setGrabando(true);
     },
     terminar,
-    /** Cierra antes de lo previsto, al final del compás. Sin acordes, cancela. */
+    /** Cierra al final del compás en curso o, si recién empezó, en el anterior. Sin acordes, cancela. */
     cerrar: (momento: number) => {
       const en = grabadora.current;
       if (!en) return;
       if (!en.g.parcial(momento).length) { terminar(false, momento); return; }
-      const p = metronomo.ajustes, fin = Math.min(en.fin ?? Infinity, en.cero + compasesAlCerrar(momento - en.cero, p) * compas(p));
+      const p = metronomo.ajustes, fin = en.cero + compasesAlCerrar(momento - en.cero, p) * compas(p);
       if (fin <= performance.now()) { terminar(true, fin); return; }
       setCerrando(true);
       esperas.current.push(setTimeout(() => cerrarVuelta.current(true, fin), fin - performance.now()));
     },
-    /** Avance de la grabación, de 0 a 1, cuando tiene un largo elegido. */
-    avanceGrabacion: () => { const en = grabadora.current; return en?.fin ? Math.min(1, Math.max(0, (performance.now() - en.cero) / (en.fin - en.cero))) : 0; },
+    /** Avance de la grabación, de 0 a 1, dentro de los compases que ya se ven. */
+    avanceGrabacion: () => { const en = grabadora.current; return en ? Math.min(1, Math.max(0, (performance.now() - en.cero) / (compasActual * compas(metronomo.ajustes)))) : 0; },
+    /** Cambia con qué suena la base elegida. */
+    cambiarInstrumento: (i: Instrumento) => {
+      if (actual.id !== ID_EJEMPLO) guardar(bases.map((b) => (b.id === actual.id ? { ...b, instrumento: i } : b)));
+      void motor.elegirInstrumento(i, "base").catch(() => {});
+    },
     /** Quien venía tocando suele repetir el primer acorde justo cuando la vuelta ya se cerró: ese toque está de más. */
     recienCerrada: () => performance.now() - cierre.current < Math.max(250, periodo(metronomo.ajustes.bpm) / 2),
     /** Momento en que empezó la vuelta que suena, si tiene pulso propio. */

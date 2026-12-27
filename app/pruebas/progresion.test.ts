@@ -3,7 +3,8 @@ import { test } from "node:test";
 import { Interprete } from "../src/audio/Interprete.ts";
 import { Reproductor } from "../src/audio/Reproductor.ts";
 import type { Motor } from "../src/audio/motor.ts";
-import { armonizar } from "../src/core/acordes.ts";
+import { acordeSobre, armonizar } from "../src/core/acordes.ts";
+import { funcionDe } from "../src/core/funciones.ts";
 import { EJEMPLOS, Grabadora, type Progresion, acordeDeEvento, sanearProgresiones } from "../src/core/progresion.ts";
 
 const DO = { tonica: 0, modo: "mayor" } as const;
@@ -35,6 +36,19 @@ test("una base grabada en Do se toca igual en cualquier tonalidad", () => {
   assert.deepEqual(acordeDeEvento(p.eventos[1]!, DO), armonizar(DO)[9]);
   const la = { tonica: 9, modo: "menor" } as const;
   assert.deepEqual(acordeDeEvento(EJEMPLOS[1]!.eventos[3]!, la), armonizar(la, true)[4]);
+});
+test("al cambiar de modo, cada acorde pasa al mismo grado; los ajenos quedan igual", () => {
+  const ev = (posicion: number, calidad: "mayor" | "menor" | "disminuido") => ({ posicion, calidad, inicio: 0, duracion: 100, intensidad: 74 });
+  const pasar = (e: ReturnType<typeof ev>, de: "mayor" | "menor") => { const a = acordeDeEvento(e, { tonica: 0, modo: de === "mayor" ? "menor" : "mayor" }, de); return [a.raiz, a.calidad]; };
+  assert.deepEqual([ev(0, "mayor"), ev(9, "menor"), ev(5, "mayor"), ev(7, "mayor"), ev(11, "disminuido")].map((e) => pasar(e, "mayor")), [[0, "menor"], [8, "mayor"], [5, "menor"], [7, "menor"], [10, "mayor"]]);
+  assert.deepEqual([ev(0, "menor"), ev(3, "mayor"), ev(7, "mayor")].map((e) => pasar(e, "menor")), [[0, "mayor"], [4, "menor"], [7, "mayor"]]);
+  assert.deepEqual([ev(3, "mayor"), ev(2, "mayor")].map((e) => pasar(e, "mayor")), [[3, "mayor"], [2, "mayor"]]);
+});
+test("función de cada acorde: la ola en menor es solo el quinto mayor", () => {
+  const f = (t: { tonica: number; modo: "mayor" | "menor" }) => armonizar(t).map((a) => funcionDe(a, t.modo)).filter(Boolean).join(" ");
+  assert.equal(f(DO), "puerto viaje paso viaje ola isla ola");
+  assert.equal(f({ tonica: 0, modo: "menor" }), "puerto viaje isla viaje paso viaje paso");
+  assert.equal(funcionDe(acordeSobre({ tonica: 9, modo: "menor" }, 4, true), "menor"), "ola"); assert.equal(funcionDe(armonizar(DO)[1]!, "mayor"), null);
 });
 test("reproduce en bucle sin que los atrasos se acumulen", () => {
   const { r, on, correr } = armar(12);

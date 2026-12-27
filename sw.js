@@ -1,6 +1,6 @@
 // Guarda la versión completa al instalarse: después la app abre y suena sin conexión.
-const CACHE = "armonizer-cf9340fc18db";
-const ARCHIVOS = ["./","LICENCIA-spessasynth.txt","LICENCIAS.txt","assets/gabarito-extra-wght-normal-CnmPR7Oh.woff2","assets/gabarito-latin-ext-wght-normal-M0s4hi9V.woff2","assets/gabarito-latin-wght-normal-CvFBG7FT.woff2","assets/index-DfOjRW7Q.css","assets/index-DmEf-GY4.js","bancos/generaluser/LICENCIA.txt","bancos/generaluser/lead.sf3","bancos/generaluser/organo.sf3","bancos/generaluser/pad.sf3","bancos/generaluser/piano.sf3","icono-192.png","icono-512.png","icono.svg","index.html","manifest.webmanifest","spessasynth_processor.min.js"];
+const CACHE = "armonizer-d8a3a4cac9bd";
+const ARCHIVOS = ["./","LICENCIA-spessasynth.txt","LICENCIAS.txt","assets/MotorWeb-H2WlVEXk.js","assets/gabarito-extra-wght-normal-CnmPR7Oh.woff2","assets/gabarito-latin-ext-wght-normal-M0s4hi9V.woff2","assets/gabarito-latin-wght-normal-CvFBG7FT.woff2","assets/index-4lrn5iXb.css","assets/index-C0PQWITC.js","bancos/generaluser/LICENCIA.txt","bancos/generaluser/lead.sf3","bancos/generaluser/organo.sf3","bancos/generaluser/pad.sf3","bancos/generaluser/piano.sf3","icono-192.png","icono-512.png","icono.svg","index.html","manifest.webmanifest","spessasynth_processor.min.js"];
 self.addEventListener("install", (e) => e.waitUntil((async () => {
   const c = await caches.open(CACHE);
   await c.addAll(ARCHIVOS.map((a) => new Request(a, { cache: "reload" })));

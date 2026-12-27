@@ -42,10 +42,9 @@ function leerConfig(): ConfigAudio {
   };
 }
 
-async function iniciar(): Promise<void> {
+async function iniciar(cfg: ConfigAudio = leerConfig()): Promise<void> {
   const boton = $<HTMLButtonElement>("iniciar");
   boton.disabled = true;
-  const cfg = leerConfig();
   const anterior = motor;
   motor = null; sonda = null;
   // El contexto nuevo se crea antes de cualquier espera, todavía dentro del gesto.
@@ -258,6 +257,29 @@ async function demoraInterna(): Promise<void> {
   }
   if (!v.length) { registrar("C1 demora interna: no se detectó señal"); return; }
   registrar(`C1 demora interna (evento → señal digital, ${instrumento}): mediana ${f(mediana(v))} ms · mín ${f(Math.min(...v))} · máx ${f(Math.max(...v))} · n=${v.length}. No incluye pantalla ni salida.`);
+}
+
+/** Abre el motor con cada tamaño de buffer y busca cortes con carga musical normal. */
+async function compararBuffers(): Promise<void> {
+  const original = leerConfig();
+  const casos: [string, Partial<ConfigAudio>][] = [
+    ["interactive", { latencyHint: "interactive" }], ["1 ms", { latencyHint: 0.001 }], ["10 ms", { latencyHint: 0.01 }],
+    ["20 ms", { latencyHint: 0.02 }], ["40 ms", { latencyHint: 0.04 }], ["1 ms a 44100 Hz", { latencyHint: 0.001, sampleRate: 44100 }],
+  ];
+  for (const [nombre, cambio] of casos) {
+    await iniciar({ ...original, sampleRate: null, ...cambio });
+    const m = motor;
+    if (!m) { registrar(`C0 ${nombre}: no arrancó`); continue; }
+    await m.elegirInstrumento("organo", "armonia");
+    [36, 48, 52, 55].forEach((n) => m.notaOn("armonia", n, 60));
+    await espera(1200); // deja pasar los cortes propios del arranque
+    const fin = vigilar();
+    for (let i = 0; i < 30; i++) { const n = 60 + ((i * 7) % 24); m.notaOn("melodia", n); await espera(130); m.notaOff("melodia", n); }
+    const c = m.contexto;
+    registrar(`C0 pedido ${nombre} → ${c.sampleRate} Hz · base ${f(c.baseLatency * 1000)} ms · salida ${f(c.outputLatency * 1000)} ms · ${fin()}`);
+    m.detenerTodo(true);
+  }
+  await iniciar(original);
 }
 
 let mic: { flujo: MediaStream; nodo: AudioWorkletNode; fuente: MediaStreamAudioSourceNode } | null = null;
@@ -481,6 +503,7 @@ armarTeclas();
 $("iniciar").addEventListener("click", () => { if (!ocupado) void iniciar(); });
 $("silencio").addEventListener("click", silenciar);
 $("volumen").addEventListener("input", (e) => motor?.volumen(Number((e.target as HTMLInputElement).value)));
+boton("p-buffers", compararBuffers);
 boton("p-polifonia", pruebaPolifonia);
 boton("p-motor", demoraInterna);
 boton("p-toque", latenciaToque);

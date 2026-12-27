@@ -43,8 +43,10 @@ En esta PC conviene AudioWorklet: el Worker de fábrica ya gasta más que el obj
 - Interrupciones: la página se ocultó dos veces (13,9 y 2,4 s) y el audio siguió sin recargar. No consta si se bloqueó la pantalla o se cambió de aplicación. Falta probar una llamada.
 - CPU: 32 a 33 voces cuestan entre 9 % y 14 % del tiempo real. El peor bloque al estrenar notas (8 ms) supera los 2,7 ms de un bloque, pero no produjo cortes con el buffer de 80 ms. Puede importar si se achica.
 - Memoria: 4 MiB informados; puede no contar el hilo de audio.
-- Buffers, primera pasada: de 10 a 40 ms el teléfono usa igual 80 ms. Con 1 ms baja a 2,7 ms de base y 85 a 105 ms de salida estimada, pero el reloj de audio corre un 35 a 50 % más rápido que el real. **No se puede dar por buena:** o se pierde sonido o suena alterado. La prueba la eligió por error y ya se corrigió.
-- Pendiente: C0 con micrófono (1 a 8 ms y salida por elemento de audio), C2 corregida, una llamada, el modo avión, el Worker y la comparación de bancos.
+- Buffers (dos pasadas): de 3 a 40 ms el teléfono usa siempre 80 ms de base y 160 a 170 ms de salida estimada. Con 1 o 2 ms baja a 2,7 ms de base y 85 a 105 ms de salida, pero el reloj de audio corre entre 35 % y 90 % más rápido que el real, así que **no es utilizable**. A 44100 Hz no mejora. Ajustar el buffer no resuelve la demora.
+- La salida por elemento de audio funciona, pero su demora no se pudo medir: el micrófono no dio lecturas en esa pasada.
+- Hipótesis, sin confirmar: el teléfono informa que no admite baja latencia y Chrome usa un buffer grande, como en [este reporte de Chromium](https://issues.chromium.org/issues/40103372). Para comprobarlo se pidió medir la ida y vuelta nativa con OboeTester y compararla con los 534 ms.
+- Pendiente: la opinión de Fernando sobre la demora al tocar, OboeTester, una llamada, el modo avión, el Worker y la comparación de bancos.
 
 ## Bancos candidatos (sin decidir)
 

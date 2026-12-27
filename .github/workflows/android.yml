@@ -117,5 +117,21 @@ jobs:
         with: { name: apk }
       - env: { GH_TOKEN: "${{ github.token }}", GH_REPO: "${{ github.repository }}" }
         run: |
-          gh release view android >/dev/null 2>&1 || gh release create android --prerelease --target "$GITHUB_SHA" --title "Armonizer para Android" --notes "Última versión compilada, con sonido nativo. Está en desarrollo."
-          mv armonizer-prueba.apk armonizer.apk && gh release upload android armonizer.apk --clobber
+          VERSION="0.1.$GITHUB_RUN_NUMBER"
+          cat > notas.md <<FIN
+          Instrumento para explorar melodía, armonía y tonalidad, con sonido nativo. Está en desarrollo.
+
+          **Instalar:** descargá \`armonizer.apk\` en el teléfono y abrilo. Si ya la tenías, se actualiza y conserva tus bases.
+
+          - **Armonía:** grabá una base con los siete acordes de la escala. Se cierra sola al compás y se repite.
+          - **Melodía:** tocá encima; las luces marcan las notas del acorde que suena.
+          - Girar la rueda cambia la tonalidad.
+
+          Versión $VERSION, compilada el $(TZ=America/Argentina/Buenos_Aires date +'%d/%m/%Y a las %H:%M') (hora de Argentina). También se puede usar en la [web](https://fdnk.github.io/armonizer/).
+          FIN
+          mv armonizer-prueba.apk armonizer.apk
+          gh release view android >/dev/null 2>&1 || gh release create android --prerelease --target "$GITHUB_SHA" --title "Armonizer para Android"
+          gh release upload android armonizer.apk --clobber
+          gh release edit android --title "Armonizer $VERSION para Android" --notes-file notas.md
+          # La etiqueta acompaña al código con el que se compiló.
+          gh api -X PATCH "repos/$GH_REPO/git/refs/tags/android" -f sha="$GITHUB_SHA" -F force=true >/dev/null

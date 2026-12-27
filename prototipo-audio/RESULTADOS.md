@@ -1,6 +1,6 @@
 # Prototipo de audio: resultados y problemas
 
-Estado al 27/12/2026: probado en Chrome de escritorio (Windows 11). **Falta la prueba en Android (moto g04)**, que decide si se acepta el motor. Nadie evaluó todavía de oído la calidad de los bancos.
+Estado al 27/12/2026: probado en Chrome de escritorio (Windows 11). La prueba en Android (moto g04) está en curso y decide si se acepta el motor. Nadie evaluó todavía de oído la calidad de los bancos.
 
 ## Biblioteca
 
@@ -30,6 +30,15 @@ En esta PC conviene AudioWorklet: el Worker de fábrica ya gasta más que el obj
 - El peor bloque al estrenar notas (2 a 6 ms) supera a veces la duración de un bloque (2,7 ms). Pasa con SF2 y con SF3, así que no se puede atribuir a la descompresión. Vigilarlo en el teléfono.
 - La medición con micrófono se probó con una grabación simulada de 60 ms (midió 59 ms) y con señales sintéticas (`npm test`). Todavía no se usó con un micrófono real.
 - La recuperación tras bloquear la pantalla, recibir una llamada o cambiar de aplicación no está probada.
+
+## Moto g04 (Android 14, Chrome 159, AudioWorklet, 48 kHz): resultados parciales
+
+- Arranque: 1,1 a 1,2 s con el banco en SF3.
+- Polifonía: hasta 33 voces sin silencios ni cortes informados por el navegador. Voces liberadas en 0,6 s.
+- Estimación del navegador: 80 ms de base y 160 a 167 ms de salida. En la PC son 11 y 32 ms. **Muy lejos del objetivo de 30 ms.**
+- Demora interna: mediana de 1,5 ms, con un caso de 81,5 ms (un buffer entero).
+- Primera medición con micrófono: mediana de 372 ms (157 a 404). **No es confiable:** el cálculo buscaba el golpe hasta 400 ms antes de la nota y podía tomar otro ruido. Se corrigió y hay que repetirla.
+- Pendiente: C0 (tamaños de buffer), C2 corregida, D, E, interrupciones y comparación de bancos.
 
 ## Bancos candidatos (sin decidir)
 

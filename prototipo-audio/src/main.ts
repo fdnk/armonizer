@@ -157,7 +157,7 @@ const statsNavegador = (): StatsNavegador | undefined =>
   (motor?.contexto as (AudioContext & { playbackStats?: StatsNavegador }) | undefined)?.playbackStats;
 
 /** Vigila cortes mientras corre una prueba. Requiere una nota sostenida durante toda la vigilancia. */
-function vigilar(): () => string {
+function vigilar(): () => { texto: string; limpio: boolean } {
   const c = motor!.contexto;
   conteo = { cortes: 0, ceros: 0, bloques: 0, pico: 0 };
   const p0 = performance.now(), c0 = c.currentTime, s = statsNavegador();
@@ -165,8 +165,9 @@ function vigilar(): () => string {
   return () => {
     const atraso = performance.now() - p0 - (c.currentTime - c0) * 1000;
     const s1 = statsNavegador(), e1 = s1?.underrunEvents ?? s1?.fallbackFramesEvents;
-    return `silencios indebidos ${conteo.cortes} (${conteo.ceros} de ${conteo.bloques} bloques) · atraso del reloj de audio ${f(atraso, 0)} ms · ` +
-      `cortes informados por el navegador ${e0 === undefined || e1 === undefined ? "no disponible" : e1 - e0} · pico antes del volumen ${f(conteo.pico, 2)}${conteo.pico > 1 ? " (SATURA)" : ""}`;
+    const limpio = conteo.cortes === 0 && (e0 === undefined || e1 === undefined ? atraso < 100 : e1 === e0);
+    return { limpio, texto: `silencios indebidos ${conteo.cortes} (${conteo.ceros} de ${conteo.bloques} bloques) · atraso del reloj de audio ${f(atraso, 0)} ms · ` +
+      `cortes informados por el navegador ${e0 === undefined || e1 === undefined ? "no disponible" : e1 - e0} · pico antes del volumen ${f(conteo.pico, 2)}${conteo.pico > 1 ? " (SATURA)" : ""}` };
   };
 }
 
@@ -196,7 +197,7 @@ async function pruebaPolifonia(): Promise<void> {
     const r = fin();
     m.detenerTodo(false);
     await espera(500);
-    registrar(`B ${nombre}: hasta ${maxVoces} voces · ${r}`);
+    registrar(`B ${nombre}: hasta ${maxVoces} voces · ${r.texto}`);
   };
   for (const [nombre, notas] of pasos) await conPedal(nombre, async () => {
     notas.forEach((n) => m.notaOn("melodia", n, 80));
@@ -266,8 +267,10 @@ async function compararBuffers(): Promise<void> {
     ["interactive", { latencyHint: "interactive" }], ["1 ms", { latencyHint: 0.001 }], ["10 ms", { latencyHint: 0.01 }],
     ["20 ms", { latencyHint: 0.02 }], ["40 ms", { latencyHint: 0.04 }], ["1 ms a 44100 Hz", { latencyHint: 0.001, sampleRate: 44100 }],
   ];
+  let mejor: { nombre: string; cfg: ConfigAudio; salida: number } | null = null;
   for (const [nombre, cambio] of casos) {
-    await iniciar({ ...original, sampleRate: null, ...cambio });
+    const cfg: ConfigAudio = { ...original, sampleRate: null, ...cambio };
+    await iniciar(cfg);
     const m = motor;
     if (!m) { registrar(`C0 ${nombre}: no arrancó`); continue; }
     await m.elegirInstrumento("organo", "armonia");
@@ -275,11 +278,16 @@ async function compararBuffers(): Promise<void> {
     await espera(1200); // deja pasar los cortes propios del arranque
     const fin = vigilar();
     for (let i = 0; i < 30; i++) { const n = 60 + ((i * 7) % 24); m.notaOn("melodia", n); await espera(130); m.notaOff("melodia", n); }
-    const c = m.contexto;
-    registrar(`C0 pedido ${nombre} → ${c.sampleRate} Hz · base ${f(c.baseLatency * 1000)} ms · salida ${f(c.outputLatency * 1000)} ms · ${fin()}`);
+    const c = m.contexto, r = fin();
+    if (r.limpio && (!mejor || c.outputLatency < mejor.salida - 0.003)) mejor = { nombre, cfg, salida: c.outputLatency };
+    registrar(`C0 pedido ${nombre} → ${c.sampleRate} Hz · base ${f(c.baseLatency * 1000)} ms · salida ${f(c.outputLatency * 1000)} ms · ${r.texto}`);
     m.detenerTodo(true);
   }
-  await iniciar(original);
+  registrar(mejor ? `C0 RESULTADO: la menor demora sin cortes fue "${mejor.nombre}" (salida estimada ${f(mejor.salida * 1000)} ms). Queda activa.` : "C0 RESULTADO: todas las opciones tuvieron cortes. Vuelve la configuración anterior.");
+  const final = mejor?.cfg ?? original;
+  $<HTMLSelectElement>("hint").value = String(final.latencyHint);
+  $<HTMLSelectElement>("sr").value = final.sampleRate ? String(final.sampleRate) : "";
+  await iniciar(final);
 }
 
 let mic: { flujo: MediaStream; nodo: AudioWorkletNode; fuente: MediaStreamAudioSourceNode } | null = null;
@@ -341,7 +349,8 @@ function dibujarOnda(x: Float32Array, sr: number, marcas: { t: number; color: st
 }
 
 async function latenciaToque(): Promise<void> {
-  const m = motor!, zona = $("zona-toque"), golpe = $("golpe"), v: number[] = [];
+  const m = motor!, zona = $("zona-toque"), golpe = $("golpe"), v: number[] = [], desdeToque: number[] = [];
+  await m.elegirInstrumento("organo", "melodia"); // ataque inmediato: no suma demora propia
   let descartes = 0, trabajando = false;
   let nodo: AudioWorkletNode;
   try { nodo = await abrirMic(); } catch (e) { cerrarMic(); throw e; }
@@ -349,10 +358,11 @@ async function latenciaToque(): Promise<void> {
   zona.scrollIntoView({ block: "center" });
   m.detenerTodo(true);
   // Se graba en tandas continuas: así el golpe queda registrado antes de que la pantalla avise.
-  let terminado = false, toque: (() => void) | null = null;
+  let terminado = false, toqueCtx = 0, toque: (() => void) | null = null;
   const alTocar = (e: PointerEvent) => {
     e.preventDefault();
     if (trabajando) return;
+    toqueCtx = m.contexto.currentTime;
     m.notaOn("melodia", NOTA_PRUEBA, 120);
     trabajando = true;
     toque?.();
@@ -361,17 +371,19 @@ async function latenciaToque(): Promise<void> {
   const fin = new Promise<void>((r) => { $("toque-fin").onclick = () => { terminado = true; toque?.(); r(); }; });
   try {
     while (!terminado) {
-      const datos = await new Promise<Float32Array>((ok) => {
+      const { datos, inicio } = await new Promise<{ datos: Float32Array; inicio: number }>((ok) => {
         const previo = nodo.port.onmessage;
-        nodo.port.onmessage = (e) => { if (e.data.tipo === "captura") { nodo.port.onmessage = previo; ok(e.data.datos); } };
+        nodo.port.onmessage = (e) => { if (e.data.tipo === "captura") { nodo.port.onmessage = previo; ok(e.data); } };
         nodo.port.postMessage("capturar");
-        toque = () => setTimeout(() => nodo.port.postMessage("fin"), 700);
+        toque = () => setTimeout(() => nodo.port.postMessage("fin"), 1000);
       });
       m.notaOff("melodia", NOTA_PRUEBA);
       m.detenerTodo(true);
       if (terminado) break;
-      const sr = m.contexto.sampleRate, x = datos.subarray(Math.max(0, datos.length - Math.round(1.2 * sr)));
-      const r = medirGolpeANota(x, sr, HZ_PRUEBA);
+      const sr = m.contexto.sampleRate, desde = Math.max(0, Math.round((toqueCtx - inicio - 0.5) * sr));
+      const x = datos.subarray(desde), toqueS = toqueCtx - inicio - desde / sr;
+      const r = medirGolpeANota(x, sr, HZ_PRUEBA, toqueS);
+      if (r) desdeToque.push((r.notaS - toqueS) * 1000);
       if (r) { v.push(r.ms); golpe.textContent = `${f(r.ms, 0)} ms (${v.length} lecturas)`; } else { descartes++; golpe.textContent = "No se distinguió; golpeá más fuerte"; }
       dibujarOnda(x, sr, r ? [{ t: r.golpeS, color: "#f2b84b", texto: "golpe" }, { t: r.notaS, color: "#7fd6a0", texto: "nota" }] : []);
       await espera(150);
@@ -382,9 +394,10 @@ async function latenciaToque(): Promise<void> {
     golpe.removeEventListener("pointerdown", alTocar);
     zona.hidden = true; golpe.textContent = "Golpeá acá";
     cerrarMic();
+    await m.elegirInstrumento(instrumento);
   }
   registrar(v.length
-    ? `C2 LATENCIA REAL contacto → sonido (${instrumento}): mediana ${f(mediana(v), 0)} ms · mín ${f(Math.min(...v), 0)} · máx ${f(Math.max(...v), 0)} · n=${v.length} · descartadas ${descartes}`
+    ? `C2 LATENCIA REAL contacto → sonido (órgano): mediana ${f(mediana(v), 0)} ms · mín ${f(Math.min(...v), 0)} · máx ${f(Math.max(...v), 0)} · n=${v.length} · descartadas ${descartes} · lecturas ${v.map((x) => f(x, 0)).join(", ")} · aviso de toque → nota en el micrófono: mediana ${f(mediana(desdeToque), 0)} ms`
     : `C2: sin lecturas válidas (${descartes} descartadas)`);
 }
 
@@ -406,7 +419,7 @@ async function estabilidad(minutos: number): Promise<void> {
     maxVoces = Math.max(maxVoces, m.voces);
     if (++i % 40 === 0) mostrarEstado("listo", `Estabilidad: faltan ${Math.ceil((hasta - performance.now()) / 1000)} s`);
   }
-  registrar(`D estabilidad: ${i} notas · hasta ${maxVoces} voces · errores ${errores} · ${fin()} · ${await vocesColgadas()}`);
+  registrar(`D estabilidad: ${i} notas · hasta ${maxVoces} voces · errores ${errores} · ${fin().texto} · ${await vocesColgadas()}`);
   mostrarEstado("listo", "Audio listo");
   await m.elegirInstrumento(instrumento);
 }

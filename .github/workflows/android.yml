@@ -1,0 +1,81 @@
+name: APK de prueba
+on:
+  push:
+    branches: [main]
+    paths: ["prototipo-android/**", "prototipo-audio/**", ".github/workflows/android.yml", "!**/*.md"]
+  workflow_dispatch:
+concurrency: { group: android, cancel-in-progress: true }
+permissions: { contents: read }
+jobs:
+  compilar:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: 24 }
+      - name: Compilar la interfaz web
+        working-directory: prototipo-audio
+        run: |
+          npm ci
+          npm test
+          npm run build
+          mkdir -p ../prototipo-android/app/src/main/assets
+          cp -r dist/. ../prototipo-android/app/src/main/assets/
+          cp ../prototipo-android/LICENCIAS.txt ../prototipo-android/app/src/main/assets/
+          cd ../prototipo-android/app/src/main/assets
+          rm -rf bancos/freepats bancos/musescore bancos/manifest.json index.html sw.js manifest.webmanifest
+      - uses: actions/cache@v6
+        with: { path: ~/.android/debug.keystore, key: clave-depuracion-v1 }
+      - name: Compilar el APK
+        working-directory: prototipo-android
+        run: |
+          export JAVA_HOME="$JAVA_HOME_21_X64"
+          mkdir -p ~/.android
+          [ -f ~/.android/debug.keystore ] || keytool -genkeypair -keystore ~/.android/debug.keystore -storepass android -keypass android -alias androiddebugkey -dname "CN=Android Debug,O=Android,C=US" -keyalg RSA -keysize 2048 -validity 10000
+          gradle --no-daemon assembleRelease
+          cp app/build/outputs/apk/release/app-release.apk ../armonizer-prueba.apk
+      - uses: actions/upload-artifact@v7
+        with: { name: apk, path: armonizer-prueba.apk, retention-days: 7 }
+  probar:
+    needs: compilar
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/download-artifact@v8
+        with: { name: apk }
+      - name: Habilitar la aceleración del emulador
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+          cat > probar.sh <<'S'
+          set -e
+          adb install armonizer-prueba.apk
+          adb logcat -c
+          adb shell am start -W -n io.github.fdnk.armonizer.prueba/io.github.fdnk.armonizer.MainActivity --ez autoprueba true
+          for i in $(seq 1 45); do adb logcat -d -s Armonizer:I | grep -q "AUTOPRUEBA FIN" && break; sleep 2; done
+          adb exec-out screencap -p > captura.png
+          adb logcat -d -s Armonizer:I AndroidRuntime:E DEBUG:F | tee registro.txt
+          grep -q "AUTOPRUEBA FIN" registro.txt
+          ! grep -E "ERROR|FATAL|voces 0 " registro.txt
+          S
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          script: bash probar.sh
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with: { name: prueba-emulador, path: "captura.png\nregistro.txt", retention-days: 7 }
+  publicar:
+    needs: probar
+    runs-on: ubuntu-24.04
+    permissions: { contents: write }
+    steps:
+      - uses: actions/download-artifact@v8
+        with: { name: apk }
+      - env: { GH_TOKEN: "${{ github.token }}", GH_REPO: "${{ github.repository }}" }
+        run: |
+          gh release view apk-prueba >/dev/null 2>&1 || gh release create apk-prueba --prerelease --target "$GITHUB_SHA" --title "APK de prueba" --notes "Prototipo para comparar la demora del sonido nativo y del web. No es una versión final."
+          gh release upload apk-prueba armonizer-prueba.apk --clobber

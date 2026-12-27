@@ -45,8 +45,10 @@ En esta PC conviene AudioWorklet: el Worker de fábrica ya gasta más que el obj
 - Memoria: 4 MiB informados; puede no contar el hilo de audio.
 - Buffers (dos pasadas): de 3 a 40 ms el teléfono usa siempre 80 ms de base y 160 a 170 ms de salida estimada. Con 1 o 2 ms baja a 2,7 ms de base y 85 a 105 ms de salida, pero el reloj de audio corre entre 35 % y 90 % más rápido que el real, así que **no es utilizable**. A 44100 Hz no mejora. Ajustar el buffer no resuelve la demora.
 - La salida por elemento de audio funciona, pero su demora no se pudo medir: el micrófono no dio lecturas en esa pasada.
-- Hipótesis, sin confirmar: el teléfono informa que no admite baja latencia y Chrome usa un buffer grande, como en [este reporte de Chromium](https://issues.chromium.org/issues/40103372). Para comprobarlo se pidió medir la ida y vuelta nativa con OboeTester y compararla con los 534 ms.
-- Pendiente: la opinión de Fernando sobre la demora al tocar, OboeTester, una llamada, el modo avión, el Worker y la comparación de bancos.
+- **El límite es Chrome, no el teléfono.** OboeTester (audio nativo) midió 95 ms de ida y vuelta, con confianza 0,965, frente a 534 ms en la página. Su estimación de salida sola fue de 39 a 48 ms, con ráfagas de 480 muestras y sin cortes. Los métodos de medición difieren, así que la proporción es aproximada.
+- Consecuencia: cambiar de sintetizador web no ayuda, porque SpessaSynth agrega 1,5 ms. Para bajar la demora en Android hace falta una salida de audio nativa.
+- Decisión pendiente de Fernando: híbrido (interfaz web y motor nativo en Android) o solo web con esta demora. Se propuso un APK mínimo para comprobar la mejora antes de decidir.
+- Pendiente: la opinión de Fernando sobre la demora al tocar, una llamada, el modo avión, el Worker y la comparación de bancos.
 
 ## Bancos candidatos (sin decidir)
 

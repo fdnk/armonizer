@@ -16,7 +16,7 @@ self.addEventListener("fetch", (e) => {
   e.respondWith((async () => {
     const c = await caches.open(CACHE);
     // La página se busca primero en la red, para recibir versiones nuevas; el resto ya tiene nombre propio por versión.
-    if (e.request.mode === "navigate") { try { return await fetch(e.request); } catch { return (await c.match(u.origin + u.pathname)) ?? (await c.match("./")) ?? Response.error(); } }
+    if (e.request.mode === "navigate") { try { return await fetch(e.request, { cache: "no-cache" }); } catch { return (await c.match(u.origin + u.pathname)) ?? (await c.match("./")) ?? Response.error(); } }
     return (await c.match(u.origin + u.pathname)) ?? fetch(e.request);
   })());
 });

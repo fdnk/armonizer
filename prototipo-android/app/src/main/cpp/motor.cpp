@@ -14,6 +14,7 @@
 #include <string>
 #define TSF_IMPLEMENTATION
 #include "tsf.h"
+#include "niveles.h"
 
 namespace {
 constexpr int kInstrumentos = 4, kCanales = 3, kHz = 48000, kVoces = 48;
@@ -54,7 +55,7 @@ public:
     void cargar(int i, const void *datos, int n) {
         tsf *f = tsf_load_memory(datos, n);
         if (!f) throw std::runtime_error("banco de sonido inválido");
-        tsf_set_output(f, TSF_STEREO_INTERLEAVED, kHz, -6.0f);
+        tsf_set_output(f, TSF_STEREO_INTERLEAVED, kHz, kNivelDb[i]);
         // Reserva las voces ahora, para no pedir memoria en el hilo de audio.
         if (!tsf_set_max_voices(f, kVoces)) throw std::runtime_error("sin memoria");
         for (int c = 0; c < kCanales; c++) tsf_channel_set_presetindex(f, c, 0);

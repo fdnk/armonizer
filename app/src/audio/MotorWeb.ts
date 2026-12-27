@@ -7,6 +7,9 @@ const CANAL: Record<Parte, number> = { melodia: 0, armonia: 1, base: 2 };
 const conLimite = <T>(p: Promise<T>, ms: number, que: string): Promise<T> =>
   Promise.race([p, new Promise<T>((_, no) => setTimeout(() => no(new Error(`${que} tardó demasiado`)), ms))]);
 
+/** SpessaSynth sale muy bajo: un acorde llega a 0,1 de pico. Con esto, melodía, acorde y base juntos quedan cerca de 0,8. */
+const REFUERZO = 2.5;
+
 /** SpessaSynth en un AudioWorklet. Los bancos se descargan recién al iniciar. */
 export class MotorWeb implements Motor {
   private ctx?: AudioContext;
@@ -20,7 +23,7 @@ export class MotorWeb implements Motor {
     await this.cerrar(); // un reintento empieza de cero
     const ctx = this.ctx = new AudioContext({ latencyHint: "interactive" });
     void ctx.resume();
-    this.ganancia = new GainNode(ctx, { gain: this.nivel });
+    this.ganancia = new GainNode(ctx, { gain: this.nivel * REFUERZO });
     this.ganancia.connect(ctx.destination);
     await ctx.audioWorklet.addModule(new URL("spessasynth_processor.min.js", document.baseURI));
     this.synth = new WorkletSynthesizer(ctx, { eventsEnabled: false });
@@ -60,7 +63,7 @@ export class MotorWeb implements Motor {
   notaOff(parte: Parte, midi: number): void { this.synth?.noteOff(CANAL[parte], midi); }
   volumen(v: number): void {
     this.nivel = v;
-    if (this.ctx) this.ganancia?.gain.setTargetAtTime(v, this.ctx.currentTime, 0.015);
+    if (this.ctx) this.ganancia?.gain.setTargetAtTime(v * REFUERZO, this.ctx.currentTime, 0.015);
   }
   detenerTodo(): void { this.synth?.stopAll(true); }
 

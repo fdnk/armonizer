@@ -14,6 +14,8 @@ jobs:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with: { node-version: 24 }
+      - name: Medir el volumen de cada instrumento
+        run: g++ -O2 -std=c++17 prototipo-android/pruebas/niveles.cpp -o /tmp/niveles && /tmp/niveles prototipo-audio/public/bancos/generaluser
       - name: Compilar la interfaz web
         working-directory: prototipo-audio
         run: |

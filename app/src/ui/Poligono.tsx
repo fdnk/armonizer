@@ -60,7 +60,7 @@ export interface PropsPoligono {
 }
 
 export function Poligono(p: PropsPoligono) {
-  const agarre = useRef<{ id: number; previo: number; total: number; pasos: number } | null>(null);
+  const agarre = useRef<{ id: number; previo: number; total: number; pasos: number; desde: number } | null>(null);
   /** Grados que el dedo lleva de más respecto del último semitono, para que la figura lo acompañe. */
   const [resto, setResto] = useState<number | null>(null);
   const alrededor = (e: PointerEvent<SVGSVGElement>) => {
@@ -69,7 +69,7 @@ export function Poligono(p: PropsPoligono) {
   };
   const agarrar = (e: PointerEvent<SVGSVGElement>) => {
     if (!p.girar || e.button !== 0 || agarre.current || (e.target as Element).closest("[role=button]")) return;
-    agarre.current = { id: e.pointerId, previo: alrededor(e).grados, total: 0, pasos: 0 };
+    agarre.current = { id: e.pointerId, previo: alrededor(e).grados, total: 0, pasos: 0, desde: p.giro };
     e.currentTarget.setPointerCapture(e.pointerId);
     setResto(0);
   };
@@ -81,7 +81,7 @@ export function Poligono(p: PropsPoligono) {
     if (!lejos) return; // muy cerca del centro el ángulo salta
     a.total += paso;
     const pasos = Math.round(a.total / 30);
-    if (pasos !== a.pasos) { p.girar?.(pasos - a.pasos); a.pasos = pasos; }
+    if (pasos !== a.pasos) { a.pasos = pasos; p.girar?.(a.desde + pasos - p.giro); }
     setResto(a.total - pasos * 30);
   };
   const largar = (e: PointerEvent) => { if (agarre.current?.id === e.pointerId) { agarre.current = null; setResto(null); } };
@@ -89,7 +89,7 @@ export function Poligono(p: PropsPoligono) {
   const grande = p.acordes ? 29 : 33;
   return (
     <svg className="poligono" viewBox="0 0 400 400" role="group" aria-label="Las doce notas"
-      onPointerDown={agarrar} onPointerMove={arrastrar} onPointerUp={largar} onPointerCancel={largar} onLostPointerCapture={largar}>
+      onPointerDown={agarrar} onPointerMove={arrastrar} onPointerUp={largar} onPointerCancel={largar} onLostPointerCapture={(e) => { if (e.target === e.currentTarget) largar(e); }}>
       <circle className="agarre" cx={C} cy={C} r={R_NOTA} />
       <polygon className="cromatico" points={trazo(DOCE, R_NOTA)} />
       <g key={`${p.base.tonica}${p.base.modo}`} className={resto === null ? "figura" : "figura agarrada"} style={{ transform: `rotate(${angulo}deg)` }}>

@@ -37,6 +37,8 @@ async function abrir({ ancho = 360, alto = 700, nativo = false } = {}) {
   await cmd("Page.addScriptToEvaluateOnNewDocument", { source: nativo
     ? "window.ev=[];window.MotorNativo={iniciar:()=>'',nota:(i,c,m,v)=>ev.push(['on',i,c,m]),soltar:(c,m)=>ev.push(['off',c,m]),silencio:()=>ev.push(['silencio']),volumen(){}}"
     : "{const c=AudioNode.prototype.connect;AudioNode.prototype.connect=function(d,...r){if(d instanceof AudioDestinationNode&&!window.an){window.an=new AnalyserNode(this.context,{fftSize:32768});c.call(this,window.an)}return c.call(this,d,...r)};window.pico=()=>{const x=new Float32Array(32768);an.getFloatTimeDomainData(x);return x.reduce((a,b)=>Math.max(a,Math.abs(b)),0)}}" });
+  // Para imitar un teléfono lento o el servidor de compilación.
+  if (process.env.FRENO) await cmd("Emulation.setCPUThrottlingRate", { rate: +process.env.FRENO });
   await cmd("Page.navigate", { url: URL_APP }); await w(700);
   const centro = (sel) => js(`(()=>{const e=document.querySelector(${JSON.stringify(sel)});const r=(e.querySelector?.('.cara')??e).getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2,w:r.width,h:r.height}})()`);
   const dedos = async (type, ...sels) => cmd("Input.dispatchTouchEvent", { type, touchPoints: await Promise.all(sels.map(async ([sel, n]) => ({ ...(({ x, y }) => ({ x, y }))(await centro(sel)), id: n }))) });
@@ -100,13 +102,16 @@ async function interaccion() {
     await p.tocar("[aria-label=Ajustes]"); await w(300); await p.foto("9-ajustes"); assert.equal(await p.js("armonizerAtras()"), true); await w(50); assert.equal(await p.js("armonizerAtras()"), false); assert.equal(await p.js("document.querySelectorAll('dialog[open]').length"), 0);
   });
   await prueba("arrastrar el centro gira la figura y no toca notas", async () => {
-    await p.tocar(".elegir-tono"); await w(300); await p.tocar(".tonicas button:nth-child(1)"); await w(300); const antes = await p.texto(".elegir-tono"); await ev();
+    await p.tocar(".elegir-tono"); await w(300); await p.tocar(".tonicas button:nth-child(1)"); await w(700); const antes = await p.texto(".elegir-tono"); await ev();
+    const abajo = await p.js("(()=>{const r=document.querySelector('.cromatico').getBoundingClientRect(),e=document.elementFromPoint(r.x+r.width/2,r.y+r.height*.34);return (document.querySelector('dialog[open]')?'panel abierto ':'')+(e.className.baseVal??e.className)})()");
     const r = await p.js("(()=>{const r=document.querySelector('.cromatico').getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2,r:r.width/2*.32}})()");
+    // Si falla en un equipo lento, el mensaje muestra qué eventos llegaron.
+    await p.js("window.lg=[];for(const t of ['pointerdown','pointermove','pointerup','pointercancel'])addEventListener(t,e=>lg.push(t.slice(7)+' '+Math.round(e.clientX)+','+Math.round(e.clientY)),true)");
     const en = (g) => [{ x: r.x + r.r * Math.cos(g * Math.PI / 180), y: r.y + r.r * Math.sin(g * Math.PI / 180), id: 1 }];
     await p.cmd("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: en(-100) });
     for (let g = -95; g <= -30; g += 5) { await p.cmd("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: en(g) }); await w(12); }
     await p.foto("10-arrastre"); await p.cmd("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] }); await w(450);
-    assert.match(antes, /Do menor/); assert.match(await p.texto(".elegir-tono"), /Re menor/); assert.deepEqual((await ev()).filter((x) => x.startsWith("on")), []);
+    assert.match(antes, /Do menor/); assert.match(await p.texto(".elegir-tono"), /Re menor/, `empezó sobre ${abajo}; ahora ${await p.texto(".elegir-tono")}; ${await p.js("lg.join(' ')")}`); assert.deepEqual((await ev()).filter((x) => x.startsWith("on")), []);
     await p.tocar(".cuanto"); await w(450);
   });
   await prueba("grabar una base, repetirla, tocar encima y transponerla", async () => {
@@ -156,6 +161,6 @@ async function sonido() {
   await p.cerrar();
 }
 const corte = setTimeout(() => { console.log("✖ se agotó el tiempo"); chrome.kill(); process.exit(1); }, 85_000);
-try { await Promise.all([interaccion(), sonido()]); } catch (e) { console.log("✖", e); resultados.push([false, "corrida"]); } finally { clearTimeout(corte); chrome.kill(); servidor.close(); }
+try { await Promise.all([interaccion(), (process.env.FRENO ? null : sonido())]); } catch (e) { console.log("✖", e); resultados.push([false, "corrida"]); } finally { clearTimeout(corte); chrome.kill(); servidor.close(); }
 console.log(`${resultados.filter(([b]) => b).length} bien, ${resultados.filter(([b]) => !b).length} mal`);
 process.exit(resultados.every(([b]) => b) ? 0 : 1);

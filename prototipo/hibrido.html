@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Armonizer: prueba nativa</title>
+  <script type="module" crossorigin src="./assets/hibrido-Dhc2vjfw.js"></script>
+  <link rel="modulepreload" crossorigin href="./assets/toque-B0c1pjmx.js">
+  <link rel="stylesheet" crossorigin href="./assets/toque-BRwYs2wY.css">
+</head>
+<body>
+<header><h1>Prueba nativa</h1><p id="estado" role="status" data-estado="no-inicializado">Audio sin iniciar</p></header>
+<main>
+  <section>
+    <h2>Motor de sonido</h2>
+    <div id="motores" class="fila" role="group" aria-label="Motor de sonido">
+      <button data-motor="nativo" aria-pressed="false">Nativo</button><button data-motor="web" aria-pressed="false">Web</button>
+    </div>
+    <p id="medidores" class="ayuda">Elegí un motor. Cambiá entre los dos para comparar la demora con la misma pantalla.</p>
+  </section>
+  <section>
+    <h2>Instrumento</h2>
+    <div id="instrumentos" class="fila" role="group" aria-label="Instrumento"></div>
+    <label>Volumen <input id="volumen" type="range" min="0" max="1" step="0.01" value="0.8"></label>
+  </section>
+  <section>
+    <h2>Tocar</h2>
+    <div id="acordes" class="fila"></div>
+    <div id="teclas"></div>
+    <button id="silencio">Silenciar todo</button>
+  </section>
+  <section>
+    <h2>Medir la demora</h2>
+    <button id="medir">Medir con micrófono</button>
+    <div id="zona-toque" hidden>
+      <p>Volumen alto, sin auriculares y en silencio. Golpeá el recuadro con la uña, una vez cada dos segundos, unas diez veces.</p>
+      <button id="golpe">Golpeá acá</button>
+      <canvas id="onda" width="700" height="140" aria-label="Forma de onda con el golpe y la nota marcados"></canvas>
+      <button id="toque-fin">Terminar</button>
+    </div>
+  </section>
+  <section>
+    <h2>Probar la resistencia</h2>
+    <p class="ayuda">Suena un minuto y medio con el motor nativo: muchas notas a la vez y después notas rápidas. Podés cambiar de app o bloquear la pantalla y volver.</p>
+    <button id="resistencia">Empezar prueba nativa</button>
+  </section>
+  <section>
+    <h2>Informe</h2>
+    <button id="copiar" class="primario">Copiar informe</button>
+    <pre id="registro"></pre>
+  </section>
+</main>
+</body>
+</html>

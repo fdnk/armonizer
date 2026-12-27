@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Prototipo de audio</title>
+<link rel="manifest" href="./manifest.webmanifest">
+<link rel="icon" href="./icono.svg">
+<meta name="theme-color" content="#14171c">
+  <script type="module" crossorigin src="./assets/index-MX_hfHcT.js"></script>
+  <link rel="modulepreload" crossorigin href="./assets/toque-B0c1pjmx.js">
+  <link rel="stylesheet" crossorigin href="./assets/toque-BRwYs2wY.css">
+</head>
+<body>
+<header>
+  <h1>Prototipo de audio</h1>
+  <p id="estado" role="status" data-estado="no-inicializado">Audio sin iniciar</p>
+</header>
+<main>
+  <section>
+    <details id="ajustes"><summary>Configuración del motor</summary>
+      <label>Motor <select id="backend"><option value="worklet">AudioWorklet</option><option value="worker">Web Worker</option></select></label>
+      <label>Banco <select id="banco"><option value="generaluser">GeneralUser GS</option><option value="freepats">FreePats (CC0)</option><option value="musescore">MuseScore General</option></select></label>
+      <label>Formato <select id="formato"><option value="sf3">SF3 comprimido</option><option value="sf2">SF2 sin comprimir</option></select></label>
+      <label>Buffer <select id="hint"><option value="interactive">Interactivo (mínimo)</option><option value="0.001">1 ms</option><option value="0.002">2 ms</option><option value="0.003">3 ms</option><option value="0.004">4 ms</option><option value="0.005">5 ms</option><option value="0.006">6 ms</option><option value="0.008">8 ms</option><option value="0.01">10 ms</option><option value="0.02">20 ms</option><option value="0.04">40 ms</option><option value="balanced">Equilibrado</option><option value="playback">Reproducción (máximo)</option></select></label>
+      <label>Salida <select id="salida"><option value="directa">Directa</option><option value="stream">Por elemento de audio</option></select></label>
+      <label>Frecuencia <select id="sr"><option value="">Nativa</option><option value="44100">44100 Hz</option><option value="48000">48000 Hz</option></select></label>
+      <label>Cola del Worker <select id="cola"><option value="20">20 bloques (de fábrica)</option><option value="10">10 bloques</option><option value="5">5 bloques</option></select></label>
+      <label>Reverb y chorus <select id="efectos"><option value="si">Sí</option><option value="no">No</option></select></label>
+    </details>
+    <button id="iniciar" class="primario">Iniciar audio</button>
+  </section>
+  <section>
+    <h2>Instrumento</h2>
+    <div id="instrumentos" class="fila" role="group" aria-label="Instrumento"></div>
+    <label>Volumen <input id="volumen" type="range" min="0" max="1" step="0.01" value="0.8"></label>
+  </section>
+  <section>
+    <h2>Tocar</h2>
+    <p class="ayuda">Los acordes quedan sonando hasta que los vuelvas a tocar. Encima podés tocar la melodía con varios dedos.</p>
+    <div id="acordes" class="fila"></div>
+    <div id="teclas"></div>
+    <button id="silencio">Silenciar todo</button>
+  </section>
+  <section>
+    <h2>Pruebas</h2>
+    <p id="medidores" aria-live="off">Voces 0</p>
+    <div class="pruebas">
+      <button id="p-buffers">C0. Buscar la menor demora, con micrófono (90 s)</button>
+      <button id="p-polifonia">B. Polifonía (25 s)</button>
+      <button id="p-motor">C1. Demora interna (10 s)</button>
+      <button id="p-toque">C2. Latencia al tocar, con micrófono</button>
+      <button id="p-ida">C3. Ida y vuelta por parlante y micrófono</button>
+      <button id="p-estabilidad">D. Estabilidad (3 min)</button>
+      <button id="p-carga">E. Carga, memoria y CPU</button>
+    </div>
+    <div id="zona-toque" hidden>
+      <p>Poné el volumen alto, sin auriculares y en un lugar silencioso. Golpeá el recuadro con la uña, una vez por segundo.</p>
+      <button id="golpe">Golpeá acá</button>
+      <canvas id="onda" width="700" height="140" aria-label="Forma de onda con el golpe y la nota marcados"></canvas>
+      <button id="toque-fin">Terminar</button>
+    </div>
+  </section>
+  <section>
+    <h2>Informe</h2>
+    <label>¿Cómo se escuchó? <textarea id="notas" rows="3" placeholder="Cortes, demora, calidad de cada instrumento…"></textarea></label>
+    <div class="fila"><button id="copiar" class="primario">Copiar informe</button><button id="compartir">Compartir</button></div>
+    <pre id="registro"></pre>
+  </section>
+</main>
+</body>
+</html>

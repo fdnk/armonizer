@@ -1,34 +1,22 @@
-// Caché para uso sin conexión. Agrega COOP/COEP para que el navegador permita medir memoria.
-const CACHE = "prototipo-audio-v1";
-self.addEventListener("install", () => self.skipWaiting());
-self.addEventListener("activate", (e) => e.waitUntil(self.clients.claim()));
-const aislar = (r) => {
-  if (!r || r.type === "opaque" || r.status === 0) return r;
-  const h = new Headers(r.headers);
-  h.set("Cross-Origin-Opener-Policy", "same-origin");
-  h.set("Cross-Origin-Embedder-Policy", "require-corp");
-  h.set("Cross-Origin-Resource-Policy", "same-origin");
-  return new Response(r.body, { status: r.status, statusText: r.statusText, headers: h });
-};
+// Guarda la versión completa al instalarse: después la app abre y suena sin conexión.
+const CACHE = "armonizer-cf9340fc18db";
+const ARCHIVOS = ["./","LICENCIA-spessasynth.txt","LICENCIAS.txt","assets/gabarito-extra-wght-normal-CnmPR7Oh.woff2","assets/gabarito-latin-ext-wght-normal-M0s4hi9V.woff2","assets/gabarito-latin-wght-normal-CvFBG7FT.woff2","assets/index-DfOjRW7Q.css","assets/index-DmEf-GY4.js","bancos/generaluser/LICENCIA.txt","bancos/generaluser/lead.sf3","bancos/generaluser/organo.sf3","bancos/generaluser/pad.sf3","bancos/generaluser/piano.sf3","icono-192.png","icono-512.png","icono.svg","index.html","manifest.webmanifest","spessasynth_processor.min.js"];
+self.addEventListener("install", (e) => e.waitUntil((async () => {
+  const c = await caches.open(CACHE);
+  await c.addAll(ARCHIVOS.map((a) => new Request(a, { cache: "reload" })));
+  await self.skipWaiting();
+})()));
+self.addEventListener("activate", (e) => e.waitUntil((async () => {
+  for (const k of await caches.keys()) if ((k.startsWith("armonizer-") || k === "prototipo-audio-v1") && k !== CACHE) await caches.delete(k);
+  await self.clients.claim();
+})()));
 self.addEventListener("fetch", (e) => {
   const u = new URL(e.request.url);
-  if (e.request.method !== "GET" || u.origin !== location.origin) return;
+  if (e.request.method !== "GET" || u.origin !== location.origin || u.pathname.includes("/prototipo/")) return;
   e.respondWith((async () => {
     const c = await caches.open(CACHE);
-    const clave = u.origin + u.pathname; // los parámetros no cambian el contenido
-    // Los bancos no cambian: primero caché. El resto: primero red, así se ven las versiones nuevas.
-    if (u.pathname.includes("/bancos/")) {
-      const g = await c.match(clave);
-      if (g) return aislar(g);
-    }
-    try {
-      const r = await fetch(e.request);
-      if (r.ok) e.waitUntil(c.put(clave, r.clone()));
-      return aislar(r);
-    } catch (err) {
-      const g = await c.match(clave);
-      if (g) return aislar(g);
-      throw err;
-    }
+    // La página se busca primero en la red, para recibir versiones nuevas; el resto ya tiene nombre propio por versión.
+    if (e.request.mode === "navigate") { try { return await fetch(e.request); } catch { return (await c.match(u.origin + u.pathname)) ?? (await c.match("./")) ?? Response.error(); } }
+    return (await c.match(u.origin + u.pathname)) ?? fetch(e.request);
   })());
 });

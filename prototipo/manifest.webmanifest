@@ -1,0 +1,2 @@
+{ "name": "Prototipo de audio", "short_name": "Audio", "lang": "es", "start_url": "./", "display": "standalone", "background_color": "#14171c", "theme_color": "#14171c",
+  "icons": [{ "src": "icono.svg", "sizes": "any", "type": "image/svg+xml" }] }

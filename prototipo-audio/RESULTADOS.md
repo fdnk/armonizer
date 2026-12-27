@@ -38,7 +38,12 @@ En esta PC conviene AudioWorklet: el Worker de fábrica ya gasta más que el obj
 - Estimación del navegador: 80 ms de base y 160 a 167 ms de salida. En la PC son 11 y 32 ms. **Muy lejos del objetivo de 30 ms.**
 - Demora interna: mediana de 1,5 ms, con un caso de 81,5 ms (un buffer entero).
 - Primera medición con micrófono: mediana de 372 ms (157 a 404). **No es confiable:** el cálculo buscaba el golpe hasta 400 ms antes de la nota y podía tomar otro ruido. Se corrigió y hay que repetirla.
-- Pendiente: C0 (tamaños de buffer), C2 corregida, D, E, interrupciones y comparación de bancos.
+- Ida y vuelta (señal digital → parlante → micrófono): 534 ms, con 1 ms de variación en 8 lecturas. Incluye la entrada del micrófono, que no se puede separar. Sugiere que la salida real supera los 160 ms estimados.
+- Estabilidad: 3 minutos, 1430 notas, hasta 46 voces, sin cortes ni errores. Voces liberadas en 1 s.
+- Interrupciones: la página se ocultó dos veces (13,9 y 2,4 s) y el audio siguió sin recargar. No consta si se bloqueó la pantalla o se cambió de aplicación. Falta probar una llamada.
+- CPU: 32 a 33 voces cuestan entre 9 % y 14 % del tiempo real. El peor bloque al estrenar notas (8 ms) supera los 2,7 ms de un bloque, pero no produjo cortes con el buffer de 80 ms. Puede importar si se achica.
+- Memoria: 4 MiB informados; puede no contar el hilo de audio.
+- Pendiente: C0 (tamaños de buffer), C2 corregida, una llamada, el modo avión, el Worker y la comparación de bancos.
 
 ## Bancos candidatos (sin decidir)
 

@@ -2,7 +2,7 @@ import { WorkletSynthesizer } from "spessasynth_lib";
 import type { Instrumento, Motor, Parte } from "./motor.ts";
 
 const PROGRAMA: Record<Instrumento, number> = { piano: 0, organo: 16, pad: 89, lead: 81 };
-const CANAL: Record<Parte, number> = { melodia: 0, armonia: 1 };
+const CANAL: Record<Parte, number> = { melodia: 0, armonia: 1, base: 2 };
 
 const conLimite = <T>(p: Promise<T>, ms: number, que: string): Promise<T> =>
   Promise.race([p, new Promise<T>((_, no) => setTimeout(() => no(new Error(`${que} tardó demasiado`)), ms))]);
@@ -14,7 +14,7 @@ export class MotorWeb implements Motor {
   private synth?: WorkletSynthesizer;
   private nivel = 0.8;
   private bancos = new Map<Instrumento, Promise<void>>();
-  private pedido: Instrumento = "piano";
+  private pedidos = new Map<Parte, Instrumento>();
 
   async iniciar(inicial: Instrumento): Promise<void> {
     await this.cerrar(); // un reintento empieza de cero
@@ -49,11 +49,12 @@ export class MotorWeb implements Motor {
     return p;
   }
 
-  async elegirInstrumento(i: Instrumento): Promise<void> {
-    this.pedido = i;
+  async elegirInstrumento(i: Instrumento, parte?: "base"): Promise<void> {
+    const partes: Parte[] = parte ? [parte] : ["melodia", "armonia"];
+    for (const p of partes) this.pedidos.set(p, i);
     await this.cargar(i);
-    if (this.pedido !== i) return; // mientras cargaba se eligió otro
-    for (const c of Object.values(CANAL)) this.synth!.programChange(c, PROGRAMA[i]);
+    // Mientras cargaba se pudo elegir otro.
+    for (const p of partes) if (this.pedidos.get(p) === i) this.synth!.programChange(CANAL[p], PROGRAMA[i]);
   }
   notaOn(parte: Parte, midi: number, intensidad: number): void { this.synth?.noteOn(CANAL[parte], midi, intensidad); }
   notaOff(parte: Parte, midi: number): void { this.synth?.noteOff(CANAL[parte], midi); }

@@ -16,9 +16,16 @@
 #include "tsf.h"
 
 namespace {
-constexpr int kInstrumentos = 4, kCanales = 2, kHz = 48000, kVoces = 48;
+constexpr int kInstrumentos = 4, kCanales = 3, kHz = 48000, kVoces = 48;
 
 struct Evento { enum Tipo : uint8_t { On, Off, Silencio } tipo; uint8_t instrumento, canal, nota; float intensidad; };
+
+/** Deja intacto lo normal y redondea los picos cuando suenan muchas notas juntas. */
+inline float limitar(float x) {
+    constexpr float kRodilla = 0.7f;
+    const float a = std::abs(x);
+    return a <= kRodilla ? x : std::copysign(kRodilla + (1 - kRodilla) * std::tanh((a - kRodilla) / (1 - kRodilla)), x);
+}
 
 /** Cola de un productor (el puente del WebView) y un consumidor (el hilo de audio). */
 class Cola {
@@ -110,7 +117,7 @@ public:
         float pico = pico_.load(std::memory_order_relaxed);
         for (int i = 0; i < n * 2; i++) {
             ganancia_ += (v - ganancia_) * 0.001f; // evita chasquidos al mover el volumen
-            out[i] = std::clamp(out[i] * ganancia_, -1.0f, 1.0f);
+            out[i] = limitar(out[i] * ganancia_);
             pico = std::max(pico, std::abs(out[i]));
         }
         pico_.store(pico, std::memory_order_relaxed);

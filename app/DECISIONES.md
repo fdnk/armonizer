@@ -12,6 +12,10 @@
 
 **Sonido.** `Motor` es una interfaz con dos versiones: Oboe con TinySoundFont dentro de la app Android y SpessaSynth en el navegador. El motivo está en `prototipo-audio/RESULTADOS.md`. El banco GeneralUser GS es provisorio.
 
-**Grabación (etapa siguiente).** Todas las notas pasan por `Interprete` con inicio y fin; ahí se conectará la grabación de progresiones.
+**Base (grabación y reproducción).** Se graban acordes, no audio: distancia a la tónica, calidad, inicio, duración e intensidad. Por eso una base suena en cualquier tonalidad y acompaña el giro. El tiempo corre desde el primer acorde y la vuelta se cierra al tocar Terminar. La base tiene canal e instrumento propios. `Reproductor` agenda cada cambio contra el inicio de la vuelta, así una demora de la interfaz no se acumula. Tempo, metrónomo y cuantización quedan para después.
+
+**Guardado.** Preferencias y bases usan `localStorage`: son pocos datos y no justifican IndexedDB. Los sonidos los guarda el Service Worker.
+
+**Girar.** Además de los botones, se puede arrastrar el centro del polígono. Mientras se graba, la tonalidad queda fija.
 
 **Identidad.** Cobalto pleno, blanco para la escala, amarillo para la fundamental, coral para la tercera y menta para la quinta. Cada papel lleva además una marca (F, 3ª, 5ª) y un borde propio, para no depender del color. Tipografía Gabarito, incluida en la app.

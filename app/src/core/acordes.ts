@@ -30,14 +30,17 @@ const alteraciones = (notas: NotaDeAcorde[]): number => notas.reduce((s, x) => s
 /** Acorde que corresponde a una fundamental dentro de una tonalidad. */
 export function acordeSobre(t: Tonalidad, raiz: Clase, conDominanteMayor = false): Acorde {
   const c = clase(raiz), g = grado(t, c);
-  if (g === null) {
-    const conSostenido = apilar(escribir(c, false), c, "mayor"), conBemol = apilar(escribir(c, true), c, "mayor");
-    const notas = alteraciones(conBemol) < alteraciones(conSostenido) ? conBemol : conSostenido;
-    return { raiz: c, calidad: "mayor", notas, grado: null, dominanteMayor: false };
-  }
+  if (g === null) return acordeDe(t, c, "mayor");
   const dominanteMayor = conDominanteMayor && t.modo === "menor" && g === 5;
-  const calidad = dominanteMayor ? "mayor" : DIATONICOS[t.modo][g - 1]!;
-  return { raiz: c, calidad, notas: apilar(nombres(t)[c]!, c, calidad), grado: g, dominanteMayor };
+  return acordeDe(t, c, dominanteMayor ? "mayor" : DIATONICOS[t.modo][g - 1]!);
+}
+
+/** Acorde de una calidad dada, por ejemplo de una progresión grabada en otra tonalidad. */
+export function acordeDe(t: Tonalidad, raiz: Clase, calidad: Calidad): Acorde {
+  const c = clase(raiz), g = grado(t, c);
+  const escritas = (g ? [nombres(t)[c]!] : [escribir(c, false), escribir(c, true)]).map((n) => apilar(n, c, calidad));
+  const notas = escritas.reduce((a, b) => (alteraciones(b) < alteraciones(a) ? b : a));
+  return { raiz: c, calidad, notas, grado: g, dominanteMayor: t.modo === "menor" && g === 5 && calidad === "mayor" };
 }
 
 /** Los 12 acordes, ordenados por la clase de su fundamental. */

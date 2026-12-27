@@ -99,6 +99,31 @@ async function interaccion() {
     assert.deepEqual(await ev(), ["on 0 0 57", "off 0 57"]);
     await p.tocar("[aria-label=Ajustes]"); await w(300); await p.foto("9-ajustes"); assert.equal(await p.js("armonizerAtras()"), true); await w(50); assert.equal(await p.js("armonizerAtras()"), false); assert.equal(await p.js("document.querySelectorAll('dialog[open]').length"), 0);
   });
+  await prueba("arrastrar el centro gira la figura y no toca notas", async () => {
+    await p.tocar(".elegir-tono"); await w(300); await p.tocar(".tonicas button:nth-child(1)"); await w(300); const antes = await p.texto(".elegir-tono"); await ev();
+    const r = await p.js("(()=>{const r=document.querySelector('.cromatico').getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2,r:r.width/2*.32}})()");
+    const en = (g) => [{ x: r.x + r.r * Math.cos(g * Math.PI / 180), y: r.y + r.r * Math.sin(g * Math.PI / 180), id: 1 }];
+    await p.cmd("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: en(-100) });
+    for (let g = -95; g <= -30; g += 5) { await p.cmd("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: en(g) }); await w(12); }
+    await p.foto("10-arrastre"); await p.cmd("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] }); await w(450);
+    assert.match(antes, /Do menor/); assert.match(await p.texto(".elegir-tono"), /Re menor/); assert.deepEqual((await ev()).filter((x) => x.startsWith("on")), []);
+    await p.tocar(".cuanto"); await w(450);
+  });
+  await prueba("grabar una base, repetirla, tocar encima y transponerla", async () => {
+    await p.tocar(".modo button:nth-child(3)"); await p.foto("11-base"); await p.tocar(".transporte button:nth-child(1)"); await p.foto("12-grabando"); await ev();
+    await p.tocar(A(0)); await w(600); await p.tocar(A(8)); await w(600); await p.foto("13-grabando-acordes"); await p.tocar(".terminar"); await w(100);
+    assert.equal((await ev()).filter((x) => x.startsWith("on 0 2")).length, 3, "la vuelta empieza al terminar");
+    await w(2700); const e = (await ev()).filter((x) => x.startsWith("on 0 2")); assert.ok(e.length >= 6, "sigue en bucle: " + e.length);
+    await p.tocar(".modo button:nth-child(1)"); await p.tocar(N(2)); await w(50); await p.foto("14-melodia-sobre-base"); assert.match(await p.texto(".explica"), /fundamental/);
+    await p.tocar("[aria-label='Subir un semitono']"); await w(100); assert.ok((await ev()).some((x) => x === "on 0 2 49" || x === "on 0 2 57"), "la base se transporta");
+    await p.tocar(".base"); await w(250); await ev(); await w(900); assert.deepEqual(await ev(), [], "parar deja silencio"); await p.tocar(".cuanto");
+  });
+  await prueba("bases guardadas: borrar, deshacer y elegir", async () => {
+    await p.tocar(".modo button:nth-child(3)"); await p.tocar("[aria-label='Bases guardadas']"); await w(300); await p.foto("15-bases"); const n = () => p.js("document.querySelectorAll('.bases li').length");
+    assert.equal(await n(), 2); await p.tocar("[aria-label='Borrar esta base']"); assert.equal(await n(), 1); await p.tocar(".borrada button"); assert.equal(await n(), 2); assert.equal(await p.js("JSON.parse(localStorage['armonizer.bases']).length"), 1);
+    await p.tocar(".bases li:last-child button"); await w(200); await p.tocar(".transporte button:nth-child(2)"); await w(300); assert.ok((await ev()).includes("on 2 2 48")); await p.tocar(".transporte button:nth-child(2)"); await p.tocar(".modo button:nth-child(2)");
+    await p.tocar(".elegir-tono"); await w(300); await p.tocar(".tonicas button:nth-child(10)"); await w(300);
+  });
   await prueba("las preferencias siguen al volver a abrir", async () => {
     await p.tocar(".instrumentos button:nth-child(3)"); await p.cmd("Page.reload"); await w(700); await p.tocar(".principal"); await w(100);
     assert.match(await p.texto(".elegir-tono"), /La menor/); assert.equal(await p.texto(".instrumentos [aria-pressed=true]"), "Pad");
@@ -107,9 +132,9 @@ async function interaccion() {
   await p.tocar(".elegir-tono"); await w(300); await p.tocar(".tonicas button:nth-child(9)"); await w(300);
   for (const [n, an, al] of [["chico", 320, 568], ["moto", 360, 730], ["moto-chrome", 360, 660], ["tablet", 768, 1024], ["horizontal", 730, 340], ["pc", 1280, 800]]) await prueba(`entra en pantalla: ${n} ${an}×${al}`, async () => {
     await p.medir(an, al); await w(500); await p.tocar(A(3)); await p.foto(`tam-${n}`);
-    const r = await p.js(`(()=>{const f=[];for(const e of document.querySelectorAll('.app button,.app input,[data-nota],[data-acorde],.explica')){const b=e.getBoundingClientRect();if(b.left<-1||b.top<-1||b.right>innerWidth+1||b.bottom>innerHeight+1)f.push('afuera '+(e.getAttribute('aria-label')??e.className))}const b=[...document.querySelectorAll('.app > *')].map(e=>[e.className,e.getBoundingClientRect()]);b.forEach(([n,x],i)=>b.slice(i+1).forEach(([m,y])=>{if(Math.min(x.right,y.right)-Math.max(x.left,y.left)>20&&Math.min(x.bottom,y.bottom)-Math.max(x.top,y.top)>2)f.push(n+' pisa '+m)}));for(const e of document.querySelectorAll('.app button,.app span,.explica'))if(e.scrollWidth>e.clientWidth+1&&e.clientWidth&&!e.matches('.oculto'))f.push('texto cortado '+e.textContent);return f})()`);
-    const d = await p.centro(A(0)); assert.ok(d.w >= 28, `acordes de ${d.w} px`); assert.ok(an > 700 || (await p.js("document.querySelector('.explica').offsetHeight")) <= 46, 'la explicación pasa de dos líneas'); console.log(`   acorde ${d.w.toFixed(0)} px, nota ${(await p.centro(N(0))).w.toFixed(0)} px`);
-    assert.deepEqual(r, []); await p.tocar(A(3));
+    const mirar = () => p.js(`(()=>{const f=[];for(const e of document.querySelectorAll('.app button,.app input,[data-nota],[data-acorde],.explica')){const b=e.getBoundingClientRect();if(b.left<-1||b.top<-1||b.right>innerWidth+1||b.bottom>innerHeight+1)f.push('afuera '+(e.getAttribute('aria-label')??e.className))}const b=[...document.querySelectorAll('.app > *')].map(e=>[e.className,e.getBoundingClientRect()]);b.forEach(([n,x],i)=>b.slice(i+1).forEach(([m,y])=>{if(Math.min(x.right,y.right)-Math.max(x.left,y.left)>20&&Math.min(x.bottom,y.bottom)-Math.max(x.top,y.top)>2)f.push(n+' pisa '+m)}));for(const e of document.querySelectorAll('.app button,.app span,.explica'))if(e.scrollWidth>e.clientWidth+1&&e.clientWidth&&!e.matches('.oculto'))f.push('texto cortado '+e.textContent);return f})()`);
+    const r = await mirar(), d = await p.centro(A(0)); assert.ok(d.w >= 28, `acordes de ${d.w} px`); assert.ok(an > 700 || (await p.js("document.querySelector('.explica').offsetHeight")) <= 46, 'la explicación pasa de dos líneas'); console.log(`   acorde ${d.w.toFixed(0)} px, nota ${(await p.centro(N(0))).w.toFixed(0)} px`);
+    assert.deepEqual(r, []); await p.tocar(A(3)); await p.tocar('.modo button:nth-child(3)'); await w(80); await p.foto(`base-${n}`); assert.deepEqual(await mirar(), [], 'modo Base'); await p.tocar('.modo button:nth-child(2)');
   });
   await prueba("sin errores en la consola", async () => assert.deepEqual(p.errores, []));
   await p.cerrar();
@@ -130,7 +155,7 @@ async function sonido() {
   await prueba("sin errores en la consola (sonido)", async () => assert.deepEqual(p.errores, []));
   await p.cerrar();
 }
-const corte = setTimeout(() => { console.log("✖ se agotó el tiempo"); chrome.kill(); process.exit(1); }, 90_000);
+const corte = setTimeout(() => { console.log("✖ se agotó el tiempo"); chrome.kill(); process.exit(1); }, 85_000);
 try { await Promise.all([interaccion(), sonido()]); } catch (e) { console.log("✖", e); resultados.push([false, "corrida"]); } finally { clearTimeout(corte); chrome.kill(); servidor.close(); }
 console.log(`${resultados.filter(([b]) => b).length} bien, ${resultados.filter(([b]) => !b).length} mal`);
 process.exit(resultados.every(([b]) => b) ? 0 : 1);

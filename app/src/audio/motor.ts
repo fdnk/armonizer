@@ -1,13 +1,14 @@
 /** Contrato del motor de sonido. La interfaz y el modelo musical no saben cuál está detrás. */
 export type Instrumento = "piano" | "organo" | "pad" | "lead";
-/** Cada parte tiene su canal: la melodía y los acordes no se pisan. */
-export type Parte = "melodia" | "armonia";
+/** Cada parte tiene su canal: la melodía, los acordes y la base grabada no se pisan. */
+export type Parte = "melodia" | "armonia" | "base";
 export type EstadoAudio = "no-inicializado" | "cargando" | "listo" | "pausado" | "error";
 
 export interface Motor {
   /** Llamar dentro de un gesto de la persona: el navegador lo exige para habilitar el audio. */
   iniciar(inicial: Instrumento): Promise<void>;
-  elegirInstrumento(i: Instrumento): Promise<void>;
+  /** Sin parte, cambia lo que toca la persona; la base conserva el suyo. */
+  elegirInstrumento(i: Instrumento, parte?: "base"): Promise<void>;
   notaOn(parte: Parte, midi: number, intensidad: number): void;
   notaOff(parte: Parte, midi: number): void;
   volumen(v: number): void;

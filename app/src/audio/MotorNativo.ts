@@ -10,20 +10,20 @@ interface Puente {
 }
 const puente = (globalThis as unknown as { MotorNativo?: Puente }).MotorNativo;
 const INDICE: Record<Instrumento, number> = { piano: 0, organo: 1, pad: 2, lead: 3 };
-const CANAL: Record<Parte, number> = { melodia: 0, armonia: 1 };
+const CANAL: Record<Parte, number> = { melodia: 0, armonia: 1, base: 2 };
 
 export const hayMotorNativo = puente !== undefined;
 
 /** En Android el sonido sale por Oboe: Chrome agrega una demora que se nota al tocar. */
 export class MotorNativo implements Motor {
-  private instrumento: Instrumento = "piano";
+  private instrumentos: Record<Parte, Instrumento> = { melodia: "piano", armonia: "piano", base: "pad" };
   async iniciar(inicial: Instrumento): Promise<void> {
-    this.instrumento = inicial;
+    await this.elegirInstrumento(inicial);
     const error = puente!.iniciar();
     if (error) throw new Error(error);
   }
-  async elegirInstrumento(i: Instrumento): Promise<void> { this.instrumento = i; }
-  notaOn(parte: Parte, midi: number, intensidad: number): void { puente!.nota(INDICE[this.instrumento], CANAL[parte], midi, intensidad); }
+  async elegirInstrumento(i: Instrumento, parte?: "base"): Promise<void> { for (const p of parte ? [parte] : ["melodia", "armonia"] as const) this.instrumentos[p] = i; }
+  notaOn(parte: Parte, midi: number, intensidad: number): void { puente!.nota(INDICE[this.instrumentos[parte]], CANAL[parte], midi, intensidad); }
   notaOff(parte: Parte, midi: number): void { puente!.soltar(CANAL[parte], midi); }
   volumen(v: number): void { puente!.volumen(v); }
   detenerTodo(): void { puente!.silencio(); }

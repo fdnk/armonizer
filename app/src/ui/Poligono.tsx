@@ -1,4 +1,4 @@
-import { type KeyboardEvent, type PointerEvent, type ReactNode, useRef } from "react";
+import { type KeyboardEvent, type PointerEvent, type ReactNode, useRef, useState } from "react";
 import { type Acorde, type Papel, SIMBOLO } from "../core/acordes.ts";
 import { type Clase, type Nombre, type Notacion, texto } from "../core/notas.ts";
 import { type Tonalidad, distancias, grado } from "../core/tonalidad.ts";
@@ -18,10 +18,12 @@ function Tecla(p: { i: number; r: number; clase: string; nombre: string; datos: 
   const dedos = useRef(new Set<number>());
   const [x, y] = punto(p.i, p.r);
   const soltar = (e: PointerEvent) => { if (dedos.current.delete(e.pointerId)) p.alSoltar(); };
-  const tecla = (e: KeyboardEvent, accion: () => void) => {
+  const conTeclado = useRef(false);
+  const soltarTeclado = () => { if (conTeclado.current) { conTeclado.current = false; p.alSoltar(); } };
+  const apretarTeclado = (e: KeyboardEvent) => {
     if (e.key !== "Enter" && e.key !== " ") return;
     e.preventDefault();
-    if (!e.repeat) accion();
+    if (!e.repeat && !conTeclado.current) { conTeclado.current = true; p.alApretar(); }
   };
   return (
     <g className={p.clase} transform={`translate(${x.toFixed(1)} ${y.toFixed(1)})`} {...p.datos} role="button" tabIndex={0} aria-label={p.nombre} aria-pressed={p.apretada}
@@ -32,7 +34,7 @@ function Tecla(p: { i: number; r: number; clase: string; nombre: string; datos: 
         e.currentTarget.setPointerCapture(e.pointerId);
       }}
       onPointerUp={soltar} onPointerCancel={soltar} onLostPointerCapture={soltar}
-      onKeyDown={(e) => tecla(e, p.alApretar)} onKeyUp={(e) => tecla(e, p.alSoltar)}>
+      onKeyDown={apretarTeclado} onKeyUp={soltarTeclado} onBlur={soltarTeclado}>
       {p.children}
     </g>
   );
@@ -51,17 +53,46 @@ export interface PropsPoligono {
   acorde: Acorde | null;
   sonando: ReadonlySet<Clase>;
   centro: { grande: string; chico: string };
+  /** null mientras no se puede girar. */
+  girar: ((semitonos: number) => void) | null;
   tocarNota(c: Clase): void; soltarNota(c: Clase): void;
   tocarAcorde(c: Clase): void; soltarAcorde(c: Clase): void;
 }
 
 export function Poligono(p: PropsPoligono) {
-  const angulo = (p.base.tonica + p.giro) * 30;
+  const agarre = useRef<{ id: number; previo: number; total: number; pasos: number } | null>(null);
+  /** Grados que el dedo lleva de más respecto del último semitono, para que la figura lo acompañe. */
+  const [resto, setResto] = useState<number | null>(null);
+  const alrededor = (e: PointerEvent<SVGSVGElement>) => {
+    const r = e.currentTarget.getBoundingClientRect(), x = e.clientX - r.x - r.width / 2, y = e.clientY - r.y - r.height / 2;
+    return { grados: (Math.atan2(y, x) * 180) / Math.PI, lejos: Math.hypot(x, y) > 16 };
+  };
+  const agarrar = (e: PointerEvent<SVGSVGElement>) => {
+    if (!p.girar || e.button !== 0 || agarre.current || (e.target as Element).closest("[role=button]")) return;
+    agarre.current = { id: e.pointerId, previo: alrededor(e).grados, total: 0, pasos: 0 };
+    e.currentTarget.setPointerCapture(e.pointerId);
+    setResto(0);
+  };
+  const arrastrar = (e: PointerEvent<SVGSVGElement>) => {
+    const a = agarre.current;
+    if (!a || a.id !== e.pointerId) return;
+    const { grados, lejos } = alrededor(e), paso = ((grados - a.previo + 540) % 360) - 180;
+    a.previo = grados;
+    if (!lejos) return; // muy cerca del centro el ángulo salta
+    a.total += paso;
+    const pasos = Math.round(a.total / 30);
+    if (pasos !== a.pasos) { p.girar?.(pasos - a.pasos); a.pasos = pasos; }
+    setResto(a.total - pasos * 30);
+  };
+  const largar = (e: PointerEvent) => { if (agarre.current?.id === e.pointerId) { agarre.current = null; setResto(null); } };
+  const angulo = (p.base.tonica + p.giro) * 30 + (resto ?? 0);
   const grande = p.acordes ? 29 : 33;
   return (
-    <svg className="poligono" viewBox="0 0 400 400" role="group" aria-label="Las doce notas">
+    <svg className="poligono" viewBox="0 0 400 400" role="group" aria-label="Las doce notas"
+      onPointerDown={agarrar} onPointerMove={arrastrar} onPointerUp={largar} onPointerCancel={largar} onLostPointerCapture={largar}>
+      <circle className="agarre" cx={C} cy={C} r={R_NOTA} />
       <polygon className="cromatico" points={trazo(DOCE, R_NOTA)} />
-      <g key={`${p.base.tonica}${p.base.modo}`} className="figura" style={{ transform: `rotate(${angulo}deg)` }}>
+      <g key={`${p.base.tonica}${p.base.modo}`} className={resto === null ? "figura" : "figura agarrada"} style={{ transform: `rotate(${angulo}deg)` }}>
         <polygon points={trazo(distancias(p.tonalidad.modo), R_NOTA)} />
       </g>
       {p.acorde && <polygon key={p.acorde.raiz + p.acorde.calidad} className="triada" points={trazo(p.acorde.notas.map((n) => n.clase), R_NOTA)} />}

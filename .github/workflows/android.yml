@@ -69,9 +69,12 @@ jobs:
           adb shell am start -W -n io.github.fdnk.armonizer/.MainActivity
           sleep 5; adb exec-out screencap -p > app-1.png
           TAM=$(adb shell wm size | grep -oE '[0-9]+x[0-9]+' | tail -1); W=${TAM%x*}; H=${TAM#*x}
-          adb shell input tap $((W/2)) $((H*825/1000)); sleep 4; adb exec-out screencap -p > app-2.png
+          adb shell input tap $((W/2)) $((H*90/100)); sleep 3; adb exec-out screencap -p > app-2.png
+          # Armonía, un acorde y Base, para ver la interfaz con el motor nativo en marcha.
+          adb shell input tap $((W*52/100)) $((H*8/100)); sleep 1; adb shell input tap $((W/2)) $((H*36/100)); sleep 1; adb exec-out screencap -p > app-3.png
+          adb shell input tap $((W*70/100)) $((H*8/100)); sleep 1; adb exec-out screencap -p > app-4.png
           adb logcat -d -s Armonizer:I AndroidRuntime:E DEBUG:F | tee registro-app.txt
-          ! grep -E "Uncaught|FATAL" registro-app.txt
+          if grep -E "Uncaught|FATAL" registro-app.txt; then exit 1; fi
           grep -q "AUTOPRUEBA FIN" registro.txt
           [ "$(grep -c "AUTOPRUEBA .*: bien" registro.txt)" = 4 ]
           grep -q "voces colgadas 0" registro.txt

@@ -87,14 +87,14 @@ public:
 
     std::string info() {
         std::lock_guard<std::mutex> l(mutex_);
-        if (!salida_) return R"({"api":"cerrado","modo":"-","compartido":"-","hz":48000,"rafaga":0,"buffer":0,"cortes":0,"salidaMs":0,"cargaPct":0,"voces":0})";
+        if (!salida_) return R"({"api":"cerrado","modo":"-","compartido":"-","hz":48000,"rafaga":0,"buffer":0,"cortes":0,"salidaMs":0,"cargaPct":0,"voces":0,"pico":0})";
         const auto lat = salida_->calculateLatencyMillis();
         const auto x = salida_->getXRunCount();
         char t[512];
-        snprintf(t, sizeof t, R"({"api":"%s","modo":"%s","compartido":"%s","hz":%d,"rafaga":%d,"buffer":%d,"cortes":%d,"salidaMs":%.1f,"cargaPct":%.1f,"voces":%d})",
+        snprintf(t, sizeof t, R"({"api":"%s","modo":"%s","compartido":"%s","hz":%d,"rafaga":%d,"buffer":%d,"cortes":%d,"salidaMs":%.1f,"cargaPct":%.1f,"voces":%d,"pico":%.4f})",
             oboe::convertToText(salida_->getAudioApi()), oboe::convertToText(salida_->getPerformanceMode()), oboe::convertToText(salida_->getSharingMode()),
             salida_->getSampleRate(), salida_->getFramesPerBurst(), salida_->getBufferSizeInFrames(), x ? x.value() : -1, lat ? lat.value() : 0.0,
-            carga_.load() * 100, voces_.load());
+            carga_.load() * 100, voces_.load(), pico_.exchange(0));
         return t;
     }
 
@@ -107,10 +107,13 @@ public:
         int voces = 0;
         for (tsf *f : bancos_) if (f) { tsf_render_float(f, out, n, 1); voces += tsf_active_voice_count(f); }
         const float v = volumen_.load(std::memory_order_relaxed);
+        float pico = pico_.load(std::memory_order_relaxed);
         for (int i = 0; i < n * 2; i++) {
             ganancia_ += (v - ganancia_) * 0.001f; // evita chasquidos al mover el volumen
             out[i] = std::clamp(out[i] * ganancia_, -1.0f, 1.0f);
+            pico = std::max(pico, std::abs(out[i]));
         }
+        pico_.store(pico, std::memory_order_relaxed);
         if (ajuste_) ajuste_->tune();
         const std::chrono::duration<float> d = std::chrono::steady_clock::now() - t0;
         carga_.store(carga_.load() * 0.95f + 0.05f * d.count() * kHz / static_cast<float>(n));
@@ -138,7 +141,7 @@ private:
     std::mutex mutex_;
     std::shared_ptr<oboe::AudioStream> salida_;
     std::unique_ptr<oboe::LatencyTuner> ajuste_;
-    std::atomic<float> volumen_{0.8f}, carga_{0};
+    std::atomic<float> volumen_{0.8f}, carga_{0}, pico_{0}; // pico_: máximo desde la última consulta
     std::atomic<int> voces_{0};
     float ganancia_ = 0;
 };

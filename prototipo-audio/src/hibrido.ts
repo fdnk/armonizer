@@ -146,10 +146,11 @@ setInterval(() => { if (tipo === "nativo" && !midiendo) $("medidores").textConte
 if (new URLSearchParams(location.search).has("autoprueba")) void (async () => {
   await usar("nativo");
   for (const i of ["piano", "organo", "pad", "lead"] as const) {
-    nativo.elegirInstrumento(i);
+    nativo.elegirInstrumento(i); nativo.info(); // consulta que reinicia el pico
     [48, 52, 55].forEach((n) => nativo.notaOn("armonia", n)); nativo.notaOn("melodia", 72);
     await espera(400);
-    registrar(`AUTOPRUEBA ${i}: voces ${nativo.info().voces}`);
+    const n = nativo.info();
+    registrar(`AUTOPRUEBA ${i}: ${n.voces > 0 && n.pico > 0.01 && n.pico < 1 ? "bien" : "MAL"} · voces ${n.voces} · pico ${n.pico}`);
     [48, 52, 55].forEach((n) => nativo.notaOff("armonia", n)); nativo.notaOff("melodia", 72);
     await espera(300);
   }

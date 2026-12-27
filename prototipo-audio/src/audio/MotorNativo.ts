@@ -12,6 +12,8 @@ interface Puente {
 export interface InfoNativa {
   api: string; modo: string; compartido: string; hz: number; rafaga: number; buffer: number;
   cortes: number; salidaMs: number; cargaPct: number; voces: number;
+  /** Nivel máximo de salida desde la consulta anterior (0 a 1). */
+  pico: number;
 }
 const INDICE: Record<Instrumento, number> = { piano: 0, organo: 1, pad: 2, lead: 3 };
 const CANAL: Record<Parte, number> = { melodia: 0, armonia: 1 };

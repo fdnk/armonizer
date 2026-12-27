@@ -129,8 +129,61 @@ async function medir(): Promise<void> {
   }
 }
 
+/** Polifonía y estabilidad del motor nativo. Los cortes los cuenta el sistema de audio, no el oído. */
+async function resistencia(segundos = 60): Promise<void> {
+  if (midiendo) return;
+  await usar("nativo");
+  if (tipo !== "nativo") return;
+  midiendo = true;
+  const boton = $<HTMLButtonElement>("resistencia"), texto = boton.textContent;
+  boton.disabled = true;
+  // Al volver de otra app la salida se reabre y el contador de cortes vuelve a cero: se suman los aumentos.
+  let previo = nativo.info().cortes, cortes = 0, cpu = 0, voces = 0, buffer = 0, ocultas = 0;
+  const mirar = () => {
+    const n = nativo.info();
+    if (n.rafaga === 0) return n; // salida cerrada mientras la app no se ve
+    cortes += n.cortes >= previo ? n.cortes - previo : n.cortes; previo = n.cortes;
+    cpu = Math.max(cpu, n.cargaPct); voces = Math.max(voces, n.voces); buffer = Math.max(buffer, n.buffer / n.hz * 1000);
+    return n;
+  };
+  const alOcultar = () => { if (document.hidden) ocultas++; };
+  document.addEventListener("visibilitychange", alOcultar);
+  try {
+    for (const i of ["piano", "organo", "pad", "lead"] as const) {
+      nativo.elegirInstrumento(i);
+      const antes = cortes, notas = Array.from({ length: 32 }, (_, k) => 40 + k);
+      for (const n of notas) { nativo.notaOn("armonia", n, 40); await espera(20); }
+      await espera(1500);
+      const v = mirar();
+      registrar(`POLIFONÍA ${i}: 32 notas · voces ${v.voces} · CPU ${v.cargaPct.toFixed(0)} % · cortes ${cortes - antes}`);
+      for (const n of notas) nativo.notaOff("armonia", n);
+      await espera(800); mirar();
+    }
+    const antes = cortes, hasta = performance.now() + segundos * 1000, lista = ["piano", "organo", "pad", "lead"] as const;
+    let k = 0;
+    while (performance.now() < hasta) {
+      if (k % 32 === 0) nativo.elegirInstrumento(lista[(k / 32) % 4]!);
+      const n = 55 + ((k * 5) % 29);
+      if (!document.hidden) { nativo.notaOn("melodia", n, 60 + ((k * 13) % 50)); setTimeout(() => nativo.notaOff("melodia", n), 300); }
+      await espera(125);
+      if (++k % 8 === 0) { mirar(); boton.textContent = `Faltan ${Math.max(0, Math.ceil((hasta - performance.now()) / 1000))} s`; }
+    }
+    await espera(3000);
+    const fin = mirar();
+    registrar(`RESISTENCIA: ${segundos} s · ${k} notas · cortes ${cortes - antes} · CPU máx ${cpu.toFixed(0)} % · voces máx ${voces} · buffer máx ${buffer.toFixed(0)} ms · salió de pantalla ${ocultas} veces · voces colgadas ${fin.voces}`);
+    registrar(`Al terminar: ${infoNativa()}`);
+  } finally {
+    document.removeEventListener("visibilitychange", alOcultar);
+    nativo.detenerTodo(); nativo.elegirInstrumento(instrumento);
+    boton.disabled = false; boton.textContent = texto;
+    midiendo = false;
+  }
+}
+
 for (const b of document.querySelectorAll<HTMLElement>("[data-motor]")) b.addEventListener("click", () => void usar(b.dataset.motor as "nativo" | "web"));
 document.querySelector<HTMLButtonElement>('[data-motor="nativo"]')!.disabled = !hayMotorNativo;
+$<HTMLButtonElement>("resistencia").disabled = !hayMotorNativo;
+$("resistencia").addEventListener("click", () => void resistencia());
 $("silencio").addEventListener("click", callar);
 $("medir").addEventListener("click", () => void medir());
 $("volumen").addEventListener("input", (e) => motor?.volumen(Number((e.target as HTMLInputElement).value)));
@@ -155,6 +208,7 @@ if (new URLSearchParams(location.search).has("autoprueba")) void (async () => {
     await espera(300);
   }
   nativo.detenerTodo(); await espera(300);
+  await resistencia(5);
   await usar("web");
   registrar(`AUTOPRUEBA FIN: ${infoNativa()}`);
 })();

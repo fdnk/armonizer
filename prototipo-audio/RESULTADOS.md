@@ -47,8 +47,9 @@ En esta PC conviene AudioWorklet: el Worker de fábrica ya gasta más que el obj
 - La salida por elemento de audio funciona, pero su demora no se pudo medir: el micrófono no dio lecturas en esa pasada.
 - **El límite es Chrome, no el teléfono.** OboeTester (audio nativo) midió 95 ms de ida y vuelta, con confianza 0,965, frente a 534 ms en la página. Su estimación de salida sola fue de 39 a 48 ms, con ráfagas de 480 muestras y sin cortes. Los métodos de medición difieren, así que la proporción es aproximada.
 - Consecuencia: cambiar de sintetizador web no ayuda, porque SpessaSynth agrega 1,5 ms. Para bajar la demora en Android hace falta una salida de audio nativa.
-- Decisión pendiente de Fernando: híbrido (interfaz web y motor nativo en Android) o solo web con esta demora. Se propuso un APK mínimo para comprobar la mejora antes de decidir.
-- Pendiente: la opinión de Fernando sobre la demora al tocar, una llamada, el modo avión, el Worker y la comparación de bancos.
+- **Prueba con el APK híbrido (27/12/2026):** misma interfaz web y mismos sonidos en el moto g04. Fernando informó que el motor nativo "anda perfecto" y que el web "anda igual de mal que en Chrome". Es una evaluación al tocar; la medición con micrófono no detectó el golpe del dedo, así que no hay número de contacto a sonido para ninguno de los dos.
+- Conclusión: en el moto g04 la versión web no cumple el objetivo de demora y la híbrida sí, según quien la toca. Recomendación: interfaz y modelo musical web, motor nativo en Android y SpessaSynth en el navegador de PC. Falta la confirmación de Fernando.
+- Pendiente: polifonía, cortes e interrupciones del motor nativo en el teléfono, una llamada y la elección del banco de sonidos.
 
 ## Bancos candidatos (sin decidir)
 

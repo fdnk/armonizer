@@ -58,6 +58,7 @@ jobs:
           adb logcat -d -s Armonizer:I AndroidRuntime:E DEBUG:F | tee registro.txt
           grep -q "AUTOPRUEBA FIN" registro.txt
           [ "$(grep -c "AUTOPRUEBA .*: bien" registro.txt)" = 4 ]
+          grep -q "voces colgadas 0" registro.txt
           ! grep -E "ARMONIZER ERROR|FATAL|: MAL" registro.txt
           S
       - uses: reactivecircus/android-emulator-runner@v2

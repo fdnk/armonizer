@@ -46,6 +46,13 @@ test("la vuelta se cierra en compases enteros", () => {
   const r = g.terminar(6000, "x")!;
   assert.deepEqual(r.eventos.map((e) => [e.inicio, e.duracion]), [[0, 2010], [2010, 1990]]); assert.equal(r.duracion, 4000); assert.deepEqual(r.pulso, p);
 });
+test("los bordes del loop se acomodan: entrar tarde y anticipar la vuelta siguiente", () => {
+  const p = { bpm: 120, tiempos: 4 }, g = new Grabadora({ tonica: 0, modo: "mayor" }, { cero: 1000, pulso: p });
+  g.tocar(0, "mayor", 74, 1120); g.tocar(7, "mayor", 74, 2090); g.tocar(0, "mayor", 74, 2920);
+  assert.deepEqual(g.terminar(3000, "x")!.eventos.map((e) => [e.posicion, e.inicio, e.duracion]), [[0, 0, 1090], [7, 1090, 910]]);
+  const s = new Grabadora({ tonica: 0, modo: "mayor" }, { cero: 0, pulso: p }); s.tocar(0, "mayor", 74, 250); s.tocar(5, "mayor", 74, 1750);
+  assert.deepEqual(s.terminar(2000, "x")!.eventos.map((e) => e.inicio), [250, 1750], "una síncopa queda como se tocó");
+});
 test("el disco acelera, frena y calza en la muesca", () => {
   const recorrer = (grados: number) => { const m = new Mecanismo(0), p = [0]; m.destino = grados; while (!m.quieto && p.length < 3000) { m.avanzar(1); p.push(m.posicion); } return p; };
   const uno = recorrer(30), llega = uno.findIndex((x) => x >= 29.5);

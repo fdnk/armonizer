@@ -12,11 +12,11 @@
 
 **Sonido.** `Motor` es una interfaz con dos versiones: Oboe con TinySoundFont dentro de la app Android y SpessaSynth en el navegador. El motivo está en `prototipo-audio/RESULTADOS.md`. El banco GeneralUser GS es provisorio.
 
-**Base (grabación y reproducción).** Se graban acordes, no audio: distancia a la tónica, calidad, inicio, duración e intensidad. Por eso una base suena en cualquier tonalidad. La base tiene canal e instrumento propios. `Reproductor` agenda cada cambio contra el inicio de la vuelta, así una demora de la interfaz no se acumula. Sin metrónomo, el tiempo corre desde el primer acorde y la vuelta se cierra al tocar Terminar.
+**Base (grabación y reproducción).** Se graban acordes, no audio: distancia a la tónica, calidad, inicio, duración e intensidad. Por eso una base suena en cualquier tonalidad. La base tiene canal e instrumento propios. `Reproductor` agenda cada cambio contra el inicio de la vuelta, así una demora de la interfaz no se acumula.
 
 **Metrónomo.** Tempo (40 a 220), tiempos por compás, acento, volumen y marcar el pulso con el dedo. La interfaz le pasa los golpes al motor con 160 ms de anticipación y el motor los ubica por muestra: el pulso no depende de lo ocupada que esté la pantalla. En Android lo hace `metronomo.h`, que se mide en cada compilación.
 
-**Grabar con metrónomo.** Suena un compás de cuenta y se graba desde el siguiente. La vuelta siempre dura compases enteros: al tocar Terminar se cierra al final del compás en curso, o en el anterior si pasó menos de un tiempo. Los acordes quedan donde se tocaron, sin cuantizar. Estas bases guardan su tempo y siguen al metrónomo si se lo cambia; las grabadas sin metrónomo no tienen pulso y no se sincronizan.
+**Grabar como en un looper.** El largo se elige antes, en compases (4 por defecto): cuenta un compás, graba, corta solo y empieza a repetir. Acertar el corte con el dedo era lo difícil. En «Libre», Terminar cierra al final del compás en curso, o en el anterior si pasó menos de un tiempo. Se graba siempre con metrónomo; si estaba apagado, se enciende solo para grabar. Los acordes quedan donde se tocaron, sin cuantizar, salvo en los bordes: el primero se lleva al uno si entró apenas tarde, y uno tocado apenas antes del corte se descarta porque era para la vuelta siguiente. Las bases guardan su tempo y siguen al metrónomo; las viejas, grabadas sin él, no.
 
 **Guardado.** Preferencias y bases usan `localStorage`: son pocos datos y no justifican IndexedDB. Los sonidos los guarda el Service Worker.
 

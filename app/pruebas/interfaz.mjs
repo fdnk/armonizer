@@ -146,11 +146,16 @@ async function interaccion() {
   await cerrar(p, "tocar");
 }
 async function bases() {
-  const { p, ev, transponer } = await entrar();
-  await prueba("grabar una base, repetirla, tocar encima y transponerla", async () => {
-    await p.tocar(".modo button:nth-child(3)"); await p.foto("11-base"); await p.tocar(".transporte button:nth-child(1)"); await p.foto("12-grabando"); assert.match(await p.texto(".transporte"), /Cancelar/); await p.tocar(".transporte button"); assert.match(await p.texto(".transporte"), /Grabar/); await p.tocar(".transporte button:nth-child(1)"); await ev();
-    await p.tocar(A(0)); await w(600); await p.tocar(A(8)); await w(600); await p.foto("13-grabando-acordes"); await p.tocar(".terminar"); await w(100);
-    assert.equal((await ev()).filter((x) => x.startsWith("on 0 2")).length, 3, "la vuelta empieza al terminar");
+  const { p, ev, transponer } = await entrar({ guardado: { metronomo: { bpm: 200, tiempos: 3, acento: true, volumen: 0.7 }, compases: 2 } });
+  const faltan = async (t) => w(Math.max(0, t - (await p.js("performance.now()"))));
+  await prueba("grabar sin tocar Terminar: corta solo a los dos compases y repite", async () => {
+    await p.tocar(".modo button:nth-child(3)"); await p.foto("11-base"); await p.tocar(".transporte button:nth-child(1)"); await p.foto("12-grabando"); assert.match(await p.texto(".transporte"), /Cancelar/); await p.tocar(".transporte button"); assert.match(await p.texto(".transporte"), /Grabar/); await p.js("clics=[]"); await p.tocar(".transporte button:nth-child(1)"); await ev();
+    // Entra apenas tarde, y repite el primer acorde apenas pasado el corte, como quien sigue tocando.
+    const uno = (await p.js("clics[0].en")) + 900; await faltan(uno + 40); await p.tocar(A(0)); await faltan(uno + 850); await p.tocar(A(8)); await p.foto("13-grabando-acordes"); assert.match(await p.texto(".explica"), /Compás 2 de 2/); await ev();
+    await faltan(uno + 1840); await p.tocar(A(0)); assert.match(await p.texto(".transporte"), /Parar/, "se cerró sola");
+    const b = (await p.js("JSON.parse(localStorage['armonizer.bases'])"))[0]; assert.equal(Math.round(b.duracion), 1800); assert.deepEqual(b.pulso, { bpm: 200, tiempos: 3 }); assert.equal(b.eventos[0].inicio, 0); assert.equal(b.eventos.length, 2);
+    assert.equal(await p.js("document.querySelectorAll('.metro.encendido').length"), 0, "el metrónomo se apaga");
+    const c = await ev(); assert.equal(c.filter((x) => x.startsWith("on 0 2")).length, 3, "la vuelta empieza al cortar"); assert.equal(c.filter((x) => x.startsWith("on 0 1")).length, 0, "el toque de más no suena");
     await w(2700); const e = (await ev()).filter((x) => x.startsWith("on 0 2")); assert.ok(e.length >= 6, "sigue en bucle: " + e.length);
     await p.tocar(".modo button:nth-child(1)"); await p.tocar(N(2)); await w(50); await p.foto("14-melodia-sobre-base"); assert.match(await p.texto(".explica"), /fundamental/);
     await transponer("Subir"); assert.ok((await ev()).some((x) => x === "on 0 2 49" || x === "on 0 2 57"), "la base se transporta");
@@ -165,10 +170,10 @@ async function bases() {
     assert.equal(await p.js("document.querySelectorAll('.metro .pulsos .suena').length"), 1);
     await p.tocar(".hoja[open] [aria-label=Cerrar]"); await w(250);
   });
-  await prueba("grabar con metrónomo: cuenta un compás y cierra en compases enteros", async () => {
-    await p.tocar(".modo button:nth-child(3)"); await ev(); await p.js("clics=[]"); await p.tocar(".transporte button:nth-child(1)"); await w(120); await p.foto("17-cuenta"); assert.match(await p.texto(".centro"), /[123]preparate/);
+  await prueba("grabación libre: Terminar cierra al final del compás", async () => {
+    await p.tocar(".modo button:nth-child(3)"); await p.tocar(".largo"); await w(300); await p.foto("19-largo"); await p.tocar(".hoja[open] .opciones button:nth-child(5)"); await p.tocar(".hoja[open] [aria-label=Cerrar]"); await w(250); await ev(); await p.js("clics=[]"); await p.tocar(".transporte button:nth-child(1)"); await w(120); await p.foto("17-cuenta"); assert.match(await p.texto(".centro"), /[123]preparate/);
     // Compás de 900 ms: entra apenas antes del uno y pide cerrar a mitad del segundo compás.
-    const uno = (await p.js("clics[0].en")) + 900, faltan = async (t) => w(Math.max(0, t - (await p.js("performance.now()"))));
+    const uno = (await p.js("clics[0].en")) + 900;
     await faltan(uno - 60); await p.tocar(A(0)); await faltan(uno + 850); await p.tocar(A(7)); await faltan(uno + 1300); await p.tocar(".terminar"); await p.foto("18-cerrando");
     await faltan(uno + 2100); assert.match(await p.texto(".transporte"), /Parar/);
     const b = (await p.js("JSON.parse(localStorage['armonizer.bases'])"))[0]; assert.equal(Math.round(b.duracion), 1800); assert.deepEqual(b.pulso, { bpm: 200, tiempos: 3 }); assert.equal(b.eventos.length, 2); assert.ok(b.eventos[0].inicio < 200);

@@ -2,6 +2,9 @@ export interface Pulso { bpm: number; /** Tiempos por compás. */ tiempos: numbe
 export const BPM_MIN = 40, BPM_MAX = 220;
 export const TIEMPOS = [2, 3, 4, 5, 6] as const;
 
+/** Largos de grabación en compases; 0 es libre: se cierra al tocar Terminar. */
+export const LARGOS = [1, 2, 4, 8, 0] as const;
+
 export const limitarBpm = (x: number): number => Math.min(BPM_MAX, Math.max(BPM_MIN, Math.round(x)));
 /** Milisegundos entre dos tiempos. */
 export const periodo = (bpm: number): number => 60_000 / bpm;

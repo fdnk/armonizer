@@ -1,6 +1,6 @@
 import { type Acorde, type Calidad, acordeDe } from "./acordes.ts";
 import { type Clase, clase } from "./notas.ts";
-import { type Pulso, BPM_MAX, BPM_MIN } from "./pulso.ts";
+import { type Pulso, BPM_MAX, BPM_MIN, periodo } from "./pulso.ts";
 import type { Tonalidad } from "./tonalidad.ts";
 
 /** Un acorde en el tiempo. Los tiempos van en milisegundos desde el comienzo. */
@@ -52,11 +52,23 @@ export class Grabadora {
   parcial(ahora: number): EventoAcorde[] {
     return this.abierto && this.cero !== null ? [...this.eventos, { ...this.abierto, duracion: Math.max(MINIMO, ahora - this.cero - this.abierto.inicio) }] : [...this.eventos];
   }
+  /** El corte del loop cae en el uno, pero los dedos no: acá se acomodan solo el comienzo y el final. */
+  private emparejarBordes(duracion: number, tiempo: number): void {
+    const [primero] = this.eventos;
+    if (primero && primero.inicio < tiempo / 3) this.eventos[0] = { ...primero, inicio: 0, duracion: primero.duracion + primero.inicio };
+    // Un acorde tocado apenas antes del final ya era para la vuelta siguiente.
+    const i = this.eventos.findIndex((e, k) => k > 0 && e.inicio > duracion - tiempo / 4);
+    if (i < 0) return;
+    const previo = this.eventos[i - 1]!, seguido = this.eventos[i]!.inicio - (previo.inicio + previo.duracion) < tiempo / 4;
+    this.eventos.length = i;
+    if (seguido) this.eventos[i - 1] = { ...previo, duracion: duracion - previo.inicio };
+  }
   /** null si no se tocó ningún acorde. */
   terminar(ahora: number, id: string): Progresion | null {
     this.soltar(ahora);
     if (this.cero === null) return null;
     const duracion = ahora - this.cero;
+    if (this.pulso) this.emparejarBordes(duracion, periodo(this.pulso.bpm));
     // Al cerrar en el compás anterior puede sobrar algo tocado después.
     const eventos = this.eventos.map((e) => ({ ...e, duracion: Math.min(e.duracion, duracion - e.inicio) })).filter((e) => e.duracion >= MINIMO);
     return eventos.length ? { id, tonalidad: this.tonalidad, eventos, duracion, ...(this.pulso && { pulso: this.pulso }) } : null;

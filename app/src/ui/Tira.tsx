@@ -2,7 +2,7 @@ import { useEffect, useRef } from "react";
 import type { EventoAcorde } from "../core/progresion.ts";
 
 /** Los acordes de una base en orden; el ancho de cada uno es su duración. */
-export function Tira(p: { eventos: readonly EventoAcorde[]; duracion: number; activo: number | null; nombrar(e: EventoAcorde): string; avance?: () => number }) {
+export function Tira(p: { eventos: readonly EventoAcorde[]; duracion: number; /** Líneas de compás. */ compases?: number; activo: number | null; nombrar(e: EventoAcorde): string; avance?: () => number }) {
   const cursor = useRef<HTMLElement>(null), caja = useRef<HTMLDivElement>(null);
   const { avance } = p;
   useEffect(() => {
@@ -22,6 +22,7 @@ export function Tira(p: { eventos: readonly EventoAcorde[]; duracion: number; ac
         {p.eventos.map((e, i) => (
           <li key={i} className={i === p.activo ? "activo" : ""} style={{ left: `${(e.inicio / p.duracion) * 100}%`, width: `${(e.duracion / p.duracion) * 100}%` }}><span>{p.nombrar(e)}</span></li>
         ))}
+        {Array.from({ length: Math.max(0, (p.compases ?? 0) - 1) }, (_, i) => <u key={i} aria-hidden="true" style={{ left: `${((i + 1) / p.compases!) * 100}%` }} />)}
         {avance && <i ref={cursor} aria-hidden="true" />}
       </ol>
     </div>

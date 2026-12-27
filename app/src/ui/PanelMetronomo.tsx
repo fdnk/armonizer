@@ -30,6 +30,6 @@ export function PanelMetronomo(p: { metronomo: Metronomo; ajustes: AjustesMetron
     <button type="button" className="llave" role="switch" aria-checked={acento} onClick={() => p.ajustar({ acento: !acento })}><i />Acentuar el primer tiempo</button>
     <label className="volumen"><Icono d={DIBUJOS.volumen} /><span className="oculto">Volumen del metrónomo</span>
       <input type="range" min="0" max="1" step="0.01" value={volumen} style={relleno(volumen)} onChange={(e) => p.ajustar({ volumen: Number(e.target.value) })} /></label>
-    <p className="ayuda">Encendelo antes de grabar una base: cuenta un compás, y la vuelta se cierra justo a tiempo.</p>
+    <p className="ayuda">Al grabar una base se enciende solo, cuenta un compás y marca el pulso hasta cerrar la vuelta.</p>
   </>);
 }

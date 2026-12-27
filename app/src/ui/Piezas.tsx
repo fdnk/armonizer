@@ -33,7 +33,7 @@ export function Hoja(p: { titulo: string; abierta: boolean; alCerrar(): void; ch
 export const Icono = ({ d }: { d: string }) => (
   <svg className="icono" viewBox="0 0 24 24" aria-hidden="true"><path d={d} /></svg>
 );
-export const DIBUJOS: Record<Instrumento | "ajustes" | "volumen" | "abajo" | "metronomo" | "arriba" | "tocar" | "parar" | "repetir" | "lista" | "borrar", string> = {
+export const DIBUJOS: Record<Instrumento | "ajustes" | "volumen" | "abajo" | "metronomo" | "arriba" | "tocar" | "parar" | "lista" | "borrar", string> = {
   piano: "M4 5h16v14H4zM9.3 5v8M14.7 5v8M9.3 13v6M14.7 13v6",
   organo: "M5 20V9M9.7 20V4M14.3 20V7M19 20V11M3 20h18",
   pad: "M3 15c3-8 6-8 9-3s6 5 9-3M3 20c3-4 6-4 9-1.500s6 2.5 9-1.5",
@@ -44,7 +44,6 @@ export const DIBUJOS: Record<Instrumento | "ajustes" | "volumen" | "abajo" | "me
   arriba: "M12 19V9M7.500 13L12 8.500l4.500 4.500M6 4.500h12",
   tocar: "M8 5.5v13l10.5-6.5z",
   parar: "M7 7h10v10H7z",
-  repetir: "M17 3l3 3-3 3M4 11V9.5A3.5 3.5 0 017.5 6H20M7 21l-3-3 3-3M20 13v1.500a3.5 3.5 0 01-3.5 3.500H4",
   lista: "M4 6h16M4 12h16M4 18h10",
   borrar: "M4 7h16M9 7V4h6v3M6.5 7l1 13h9l1-13",
   abajo: "M6 9.500l6 6 6-6",

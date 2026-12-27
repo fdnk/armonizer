@@ -92,6 +92,7 @@ button:disabled { opacity: .45; cursor: default; } .principal:disabled { opacity
 .tira li { position: absolute; top: 0; bottom: 0; padding-right: 2px; font-weight: 600; font-size: 15px; }
 .tira li span { display: grid; place-items: center; height: 100%; overflow: hidden; white-space: nowrap; border-radius: 6px; background: var(--alto); }
 .tira li.activo span { background: var(--laton); color: var(--tinta); }
+.tira u { position: absolute; top: 0; bottom: 0; width: 1px; background: var(--linea); }
 .tira i { position: absolute; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: var(--marfil); }
 
 .opciones-armonia { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 52px; white-space: nowrap; }
@@ -104,6 +105,7 @@ button:disabled { opacity: .45; cursor: default; } .principal:disabled { opacity
 .transporte button, .accion { flex: 1; display: flex; align-items: center; justify-content: center; gap: 8px; border-radius: var(--radio); background: var(--panel); min-height: 48px; font-weight: 600; padding: 0 12px; }
 .transporte .corto { flex: 0 0 48px; padding: 0; } .transporte .corto[aria-pressed=true] { color: var(--laton); } .transporte .corto[aria-pressed=false] { color: var(--suave); background: none; box-shadow: inset 0 0 0 1.5px var(--linea); }
 .transporte button:not(.corto) .icono, .accion .icono { fill: currentColor; stroke-width: 1; width: 20px; }
+.largo { flex-direction: column; gap: 0 !important; line-height: 1.05; } .largo b { font-size: 18px; } .largo small { font-size: 12px; font-weight: 500; }
 .rec { width: 12px; height: 12px; border-radius: 50%; background: var(--coral); flex: none; }
 .transporte .terminar { background: var(--coral); color: var(--tinta); }
 

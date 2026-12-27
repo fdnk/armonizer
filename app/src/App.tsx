@@ -6,6 +6,7 @@ import type { EstadoAudio, Instrumento, Motor } from "./audio/motor.ts";
 import { type Acorde, SIMBOLO, acordeSobre, armonizar, midiAcorde } from "./core/acordes.ts";
 import { type Clase, clase, texto } from "./core/notas.ts";
 import { type Modo, type Tonalidad, grado, midiMelodia, nombreTonica, nombres, transponer } from "./core/tonalidad.ts";
+import { LARGOS, compas } from "./core/pulso.ts";
 import { type EventoAcorde, acordeDeEvento } from "./core/progresion.ts";
 import { type Preferencias, guardar, leer } from "./preferencias.ts";
 import { DIBUJOS, Hoja, Icono, Marca, Opciones } from "./ui/Piezas.tsx";
@@ -38,7 +39,7 @@ export function App({ motor, interprete }: { motor: Motor; interprete: Interpret
   const [estado, setEstado] = useState<EstadoAudio>("no-inicializado");
   const [error, setError] = useState("");
   const [entrado, setEntrado] = useState(false);
-  const [hoja, setHoja] = useState<"tonalidad" | "ajustes" | "bases" | "metronomo" | null>(null);
+  const [hoja, setHoja] = useState<"tonalidad" | "ajustes" | "bases" | "metronomo" | "largo" | null>(null);
   const [acorde, setAcorde] = useState<Acorde | null>(null);
   const [apretadas, setApretadas] = useState<readonly Clase[]>([]);
   const [aviso, setAviso] = useState<Aviso>({ tipo: "inicio" });
@@ -64,6 +65,12 @@ export function App({ motor, interprete }: { motor: Motor; interprete: Interpret
     if (metronomo.activo) metronomo.parar(); else metronomo.iniciar(acomp.inicioConPulso() ?? undefined);
     setMarcando(metronomo.activo);
   }
+  /** El metrónomo se encendió para grabar: se apaga al cerrar la vuelta. */
+  const soloParaGrabar = useRef(false);
+  function grabar() {
+    soloParaGrabar.current = !metronomo.activo;
+    setAcorde(null); acomp.grabar(pref.compases); setMarcando(true);
+  }
   const ajustarPulso = (c: Partial<AjustesMetronomo>) => { ajustarMetronomo(c); if (c.bpm) acomp.acelerar(c.bpm); };
   useEffect(() => guardar(pref), [pref]);
 
@@ -80,7 +87,11 @@ export function App({ motor, interprete }: { motor: Motor; interprete: Interpret
   const { terminar: terminarBase, parar: pararBase } = acomp;
   const soltarTodo = useCallback(() => { terminarBase(false); pararBase(); metronomo.parar(); setMarcando(false); interprete.callar(); midis.current.clear(); setApretadas([]); setAcorde(null); }, [interprete, metronomo, terminarBase, pararBase]);
   // La grabación puede cerrarse sola, al final del compás.
-  useEffect(() => { if (!acomp.grabando) setAcorde(null); }, [acomp.grabando]);
+  useEffect(() => {
+    if (acomp.grabando) return;
+    setAcorde(null);
+    if (soloParaGrabar.current) { soloParaGrabar.current = false; metronomo.parar(); setMarcando(false); }
+  }, [acomp.grabando, metronomo]);
   useEffect(() => {
     if (!entrado) return;
     const reanudar = async () => setEstado((await motor.reanudar()) ? "listo" : "pausado");
@@ -117,7 +128,7 @@ export function App({ motor, interprete }: { motor: Motor; interprete: Interpret
     setAcorde(a);
     if (a) setAviso({ tipo: "acorde", acorde: a });
   }
-  const tocarAcorde = (c: Clase) => sonar(pref.mantener && acorde?.raiz === c ? null : acordes[c]!);
+  const tocarAcorde = (c: Clase) => vista === "base" && acomp.recienCerrada() ? undefined : sonar(pref.mantener && acorde?.raiz === c ? null : acordes[c]!);
   const soltarAcorde = (c: Clase) => { if (!pref.mantener && acorde?.raiz === c) sonar(null); };
 
   // ——— Tonalidad y transposición ———
@@ -174,12 +185,11 @@ export function App({ motor, interprete }: { motor: Motor; interprete: Interpret
     const { grabando, parcial, actual, sonido } = acomp;
     if (acomp.cuenta) return <p>Entrá en el próximo <b>uno</b>.</p>;
     if (acomp.cerrando) return <p>La vuelta se cierra al final del compás.</p>;
-    if (grabando && !parcial.length) return <p>{marcando ? "Grabando. Tocá los acordes con el pulso." : "Tocá el primer acorde: ahí empieza a grabar."}</p>;
-    const ultimo = parcial.at(-1);
+    const ultimo = parcial.at(-1), largo = pref.compases;
     return (<>
-      <p className="rotulo">{grabando ? (marcando ? "Tocá Terminar en el último compás." : "Tocá Terminar justo al cerrar la vuelta.") : sonido ? "Tocá una melodía encima, en los discos." : resumen(actual)}</p>
-      {grabando ? <Tira eventos={parcial} duracion={ultimo!.inicio + ultimo!.duracion} activo={null} nombrar={(e) => nombrarEvento(e, tonalidad)} />
-        : <Tira eventos={actual.eventos} duracion={actual.duracion} activo={sonido?.indice ?? null} nombrar={(e) => nombrarEvento(e, tonalidad)} avance={sonido ? acomp.avance : undefined} />}
+      <p className="rotulo">{grabando ? (largo ? <>Compás <b>{Math.min(largo, acomp.compasActual)}</b> de {largo}. Se cierra solo.</> : <>Compás <b>{acomp.compasActual}</b>. Terminar cierra al final del compás.</>) : sonido ? "Tocá una melodía encima, en los discos." : resumen(actual)}</p>
+      {grabando ? <Tira eventos={parcial} compases={largo} avance={largo ? acomp.avanceGrabacion : undefined} duracion={largo ? largo * compas(pref.metronomo) : ultimo ? ultimo.inicio + ultimo.duracion : 1} activo={null} nombrar={(e) => nombrarEvento(e, tonalidad)} />
+        : <Tira eventos={actual.eventos} duracion={actual.duracion} compases={actual.pulso ? Math.round(actual.duracion / compas(actual.pulso)) : 0} activo={sonido?.indice ?? null} nombrar={(e) => nombrarEvento(e, tonalidad)} avance={sonido ? acomp.avance : undefined} />}
     </>);
   }
 
@@ -235,10 +245,10 @@ export function App({ motor, interprete }: { motor: Motor; interprete: Interpret
       <div className="explica" aria-live="polite">{vista === "base" ? tira() : explicacion()}</div>
       {vista === "base" && <div className="transporte">
         {acomp.grabando
-          ? <button type="button" className={acomp.parcial.length ? "terminar" : ""} disabled={acomp.cerrando} onPointerDown={() => { bajo.current = performance.now(); }} onClick={terminarGrabacion}>{acomp.parcial.length ? <><Icono d={DIBUJOS.parar} />{acomp.cerrando ? "Cerrando…" : "Terminar y repetir"}</> : "Cancelar"}</button>
-          : <><button type="button" onClick={() => { acomp.grabar(); setAcorde(null); }}><i className="rec" />Grabar</button>
+          ? <button type="button" className={acomp.parcial.length ? "terminar" : ""} disabled={acomp.cerrando} onPointerDown={() => { bajo.current = performance.now(); }} onClick={terminarGrabacion}>{acomp.parcial.length ? <><Icono d={DIBUJOS.parar} />{acomp.cerrando ? "Cerrando…" : pref.compases ? "Cerrar en este compás" : "Terminar y repetir"}</> : "Cancelar"}</button>
+          : <><button type="button" onClick={grabar}><i className="rec" />Grabar</button>
             <button type="button" className={acomp.sonido ? "activa" : ""} onClick={acomp.alternar}><Icono d={acomp.sonido ? DIBUJOS.parar : DIBUJOS.tocar} />{acomp.sonido ? "Parar" : "Tocar"}</button>
-            <button type="button" className="corto" aria-label="Repetir en bucle" aria-pressed={acomp.repetir} onClick={() => acomp.setRepetir(!acomp.repetir)}><Icono d={DIBUJOS.repetir} /></button>
+            <button type="button" className="corto largo" aria-label={`Largo de la grabación: ${pref.compases ? `${pref.compases} compases` : "libre"}`} onClick={() => setHoja("largo")}>{pref.compases ? <><b>{pref.compases}</b><small>{pref.compases === 1 ? "compás" : "comp."}</small></> : <small>Libre</small>}</button>
             <button type="button" className="corto" aria-label="Bases guardadas" onClick={() => setHoja("bases")}><Icono d={DIBUJOS.lista} /></button></>}
       </div>}
       {vista === "armonia" && <div className="opciones-armonia">
@@ -270,6 +280,12 @@ export function App({ motor, interprete }: { motor: Motor; interprete: Interpret
         <button type="button" className="redondo" aria-label="Bajar un semitono" onClick={() => trasladar(-1)}><Icono d="M6 12h12" /></button>
         <button type="button" className="redondo" aria-label="Subir un semitono" onClick={() => trasladar(1)}><Icono d="M6 12h12M12 6v12" /></button></div>
       {semitonos !== 0 && <button type="button" className="accion" onClick={() => trasladar(-semitonos)}>Volver a {nombrar(base)}</button>}
+    </Hoja>
+    <Hoja titulo="Grabación" abierta={hoja === "largo"} alCerrar={() => setHoja(null)}>
+      <h3>Compases</h3>
+      <Opciones titulo="Compases a grabar" valor={String(pref.compases)} alElegir={(v) => cambiar({ compases: Number(v) })} opciones={LARGOS.map((n) => ({ valor: String(n), texto: n || "Libre" }))} />
+      <p className="ayuda">{pref.compases ? "Después de un compás de cuenta, graba ese largo y empieza a repetir sin que toques nada." : "Graba hasta que toques Terminar, y cierra al final de ese compás."}</p>
+      <button type="button" className="llave" role="switch" aria-checked={acomp.repetir} onClick={() => acomp.setRepetir(!acomp.repetir)}><i />Repetir la base en bucle</button>
     </Hoja>
     <Hoja titulo="Metrónomo" abierta={hoja === "metronomo"} alCerrar={() => setHoja(null)}>
       <PanelMetronomo metronomo={metronomo} ajustes={pref.metronomo} activo={marcando} alternar={alternarMetronomo} ajustar={ajustarPulso} />

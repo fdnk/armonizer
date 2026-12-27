@@ -3,7 +3,7 @@ Armonizer usa estos componentes:
 SpessaSynth (Apache-2.0): LICENCIA-spessasynth.txt
 GeneralUser GS, de S. Christian Collins: bancos/generaluser/LICENCIA.txt
 React (MIT), Copyright (c) Meta Platforms, Inc. and affiliates: https://github.com/facebook/react/blob/main/LICENSE
-Gabarito (SIL Open Font License 1.1): https://github.com/naipefoundry/gabarito/blob/main/OFL.txt
+Instrument Sans (SIL Open Font License 1.1): https://github.com/Instrument/instrument-sans/blob/main/OFL.txt
 
 La app para Android incluye además:
 

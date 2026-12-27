@@ -1,0 +1,88 @@
+{
+  "generaluser": {
+    "piano": {
+      "preset": "Grand Piano",
+      "programa": 0,
+      "muestras": 17,
+      "sf2": 2178864,
+      "sf3": 348658
+    },
+    "organo": {
+      "preset": "Tonewheel Organ",
+      "programa": 16,
+      "muestras": 11,
+      "sf2": 42870,
+      "sf3": 51486
+    },
+    "pad": {
+      "preset": "Warm Pad",
+      "programa": 89,
+      "muestras": 21,
+      "sf2": 2456458,
+      "sf3": 466214
+    },
+    "lead": {
+      "preset": "Saw Lead",
+      "programa": 81,
+      "muestras": 16,
+      "sf2": 20550,
+      "sf3": 71404
+    }
+  },
+  "musescore": {
+    "piano": {
+      "preset": "Grand Piano",
+      "programa": 0,
+      "muestras": 144,
+      "sf3": 15064414
+    },
+    "organo": {
+      "preset": "Drawbar Organ",
+      "programa": 16,
+      "muestras": 1,
+      "sf3": 19628
+    },
+    "pad": {
+      "preset": "Warm Pad",
+      "programa": 89,
+      "muestras": 17,
+      "sf3": 636184
+    },
+    "lead": {
+      "preset": "Saw Lead",
+      "programa": 81,
+      "muestras": 9,
+      "sf3": 55998
+    }
+  },
+  "freepats": {
+    "piano": {
+      "preset": "Upright piano KW",
+      "programa": 0,
+      "muestras": 26,
+      "sf2": 9456342,
+      "sf3": 912540
+    },
+    "organo": {
+      "preset": "Drawbar organ",
+      "programa": 16,
+      "muestras": 16,
+      "sf2": 6505352,
+      "sf3": 440556
+    },
+    "pad": {
+      "preset": "New Age",
+      "programa": 89,
+      "muestras": 16,
+      "sf2": 9667358,
+      "sf3": 1004116
+    },
+    "lead": {
+      "preset": "Synth Square",
+      "programa": 81,
+      "muestras": 19,
+      "sf2": 9909772,
+      "sf3": 1253792
+    }
+  }
+}

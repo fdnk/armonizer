@@ -116,7 +116,7 @@ async function interaccion() {
     await p.tocar(".cuanto"); await w(450);
   });
   await prueba("grabar una base, repetirla, tocar encima y transponerla", async () => {
-    await p.tocar(".modo button:nth-child(3)"); await p.foto("11-base"); await p.tocar(".transporte button:nth-child(1)"); await p.foto("12-grabando"); await ev();
+    await p.tocar(".modo button:nth-child(3)"); await p.foto("11-base"); await p.tocar(".transporte button:nth-child(1)"); await p.foto("12-grabando"); assert.match(await p.texto(".transporte"), /Cancelar/); await p.tocar(".transporte button"); assert.match(await p.texto(".transporte"), /Grabar/); await p.tocar(".transporte button:nth-child(1)"); await ev();
     await p.tocar(A(0)); await w(600); await p.tocar(A(8)); await w(600); await p.foto("13-grabando-acordes"); await p.tocar(".terminar"); await w(100);
     assert.equal((await ev()).filter((x) => x.startsWith("on 0 2")).length, 3, "la vuelta empieza al terminar");
     await w(2700); const e = (await ev()).filter((x) => x.startsWith("on 0 2")); assert.ok(e.length >= 6, "sigue en bucle: " + e.length);

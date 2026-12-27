@@ -163,7 +163,7 @@ export function App({ motor, interprete }: { motor: Motor; interprete: Interpret
       const a = aviso.tipo === "acorde" ? aviso.acorde : sonante!, comun = a.notas.find((n) => n.clase === melodia);
       return (<>
         <p className="notas-acorde">{a.notas.map((n) => <span key={n.papel} className={n.papel}><b>{texto(n.nombre, notacion)}</b> {n.papel}</span>)}</p>
-        <p>{melodia !== null ? <><b>{texto((comun?.nombre ?? escritos[melodia])!, notacion)}</b> {comun ? `es la ${comun.papel} del acorde.` : grado(tonalidad, melodia) ? "no está en el acorde: es nota de paso." : "no está en el acorde ni en la escala."}</>
+        <p>{melodia !== null ? <><b>{texto((comun?.nombre ?? escritos[melodia])!, notacion)}</b> {comun ? `es la ${comun.papel} del acorde.` : grado(tonalidad, melodia) ? "no está en el acorde: suena de paso o con tensión." : "no está en el acorde ni en la escala."}</>
           : a.grado === null ? "Fuera de la escala: un acorde de color."
           : a.dominanteMayor ? `Su tercera, ${texto(a.notas[1]!.nombre, notacion)}, empuja hacia ${texto(nombreTonica(tonalidad), notacion)}.`
           : `Grado ${ROMANOS[a.grado - 1]} de ${nombrar(tonalidad)}, acorde ${a.calidad}.`}</p>
@@ -205,7 +205,7 @@ export function App({ motor, interprete }: { motor: Motor; interprete: Interpret
       <div className="explica" aria-live="polite">{vista === "base" ? tira() : explicacion()}</div>
       {vista === "base" && <div className="transporte">
         {acomp.grabando
-          ? <button type="button" className="terminar" onPointerDown={() => { bajo.current = performance.now(); }} onClick={terminarGrabacion}><Icono d={DIBUJOS.parar} />Terminar y repetir</button>
+          ? <button type="button" className={acomp.parcial.length ? "terminar" : ""} onPointerDown={() => { bajo.current = performance.now(); }} onClick={terminarGrabacion}>{acomp.parcial.length ? <><Icono d={DIBUJOS.parar} />Terminar y repetir</> : "Cancelar"}</button>
           : <><button type="button" onClick={() => { acomp.grabar(); setAcorde(null); }}><i className="rec" />Grabar</button>
             <button type="button" className={acomp.sonido ? "activa" : ""} onClick={acomp.alternar}><Icono d={acomp.sonido ? DIBUJOS.parar : DIBUJOS.tocar} />{acomp.sonido ? "Parar" : "Tocar"}</button>
             <button type="button" className="corto" aria-label="Repetir en bucle" aria-pressed={acomp.repetir} onClick={() => acomp.setRepetir(!acomp.repetir)}><Icono d={DIBUJOS.repetir} /></button>

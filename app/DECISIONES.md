@@ -4,11 +4,15 @@
 
 **La rueda es la tonalidad.** La nota de arriba, bajo el cartel, es siempre la tónica. Girar la rueda transpone y la base se muda con ella; elegir una tonalidad de la lista la hace girar sola. Mientras gira se ven las doce notas iguales y al soltar aparecen los acordes. Queda fija mientras se graba o suena algo, y al intentar girarla se explica por qué.
 
-**Registro.** La melodía sube desde la tónica en el sentido de las agujas del reloj; la tónica cae entre La3 y Sol♯4. Los acordes suenan en posición fundamental, con el bajo entre Do3 y Si3.
+**Registro.** La tónica de la melodía cae entre La3 y Sol♯4. El piano abarca dos octavas desde la tecla blanca del quinto grado grave, o la anterior si ese grado es una negra: así hay notas por debajo de la tónica en todas las tonalidades. Una sola octava desde la tónica no alcanzaba: de nueve melodías conocidas entraban dos. Los acordes suenan en posición fundamental, con el bajo entre Do3 y Si3.
 
 **Nombres.** Cada escala usa las siete letras. Entre escrituras equivalentes se elige la de menos alteraciones. Cuando suena un acorde, sus notas se escriben según el acorde.
 
-**Botones y luces.** En Armonía solo se dibujan los siete acordes de la escala. Los doce vértices tienen una luz con el nombre de su nota, en letra liviana porque es referencia. Al tocar un acorde se prenden su botón y las luces de sus tres notas. En menor, el quinto grado mayor va por fuera de la rueda, junto al menor.
+**Melodía se toca en un piano fijo.** Cada tecla es su nota real, para aprovechar la memoria de quien toca. Con el teléfono parado son dos filas de una octava que comparten la nota del medio; acostado, las dos octavas van de corrido. Las teclas de afuera de la escala van en un solo gris, sean blancas o negras, y también suenan. Si el dedo cae en el borde entre una de la escala y una gris, suena la de la escala (`core/teclado.ts`). Se puede deslizar el dedo entre teclas. La rueda queda de mapa y sirve para cambiar de tonalidad: no toca notas.
+
+**Grados y acorde son dos datos.** El número romano es el grado y está siempre, en las teclas y en la rueda. Un círculo dorado detrás indica que la nota está en el acorde que suena; un aro más, que es la fundamental.
+
+**Botones de los acordes.** En Armonía solo se dibujan los siete acordes de la escala. Adentro de la rueda cada nota tiene su grado y su nombre, en letra liviana porque es referencia. En menor, el quinto grado mayor va por fuera de la rueda, junto al menor.
 
 **Un acorde sigue sonando** hasta tocar otro. El mismo botón o el centro lo cortan; al grabar, eso deja un silencio.
 
@@ -28,4 +32,4 @@
 
 **Movimiento de la rueda.** Lo calcula `mecanismo.ts`: acelera y frena a fondo, y calza en cada nota con un rebote de menos de un grado.
 
-**Identidad.** Marfil para la escala, ébano para las notas de afuera y latón para la fundamental, sobre azul tinta: materiales de un instrumento. Coral para la tercera y menta para la quinta. El borde graduado y el índice fijo hacen legible el giro. El texto bajo la rueda nombra fundamental, tercera y quinta, para no depender del color. Tipografía Instrument Sans, incluida en la app.
+**Identidad.** Marfil y carbón para la escala, gris para las notas de afuera, latón para el acorde y celeste para la tecla que se toca, sobre azul tinta. El borde graduado y el índice fijo hacen legible el giro. El texto bajo la rueda nombra fundamental, tercera y quinta, para no depender del color. Tipografía Instrument Sans, incluida en la app.

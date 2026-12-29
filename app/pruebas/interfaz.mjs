@@ -54,7 +54,7 @@ async function abrir({ ancho = 360, alto = 700, nativo = false, guardado } = {})
   const foto = async (n) => writeFileSync(join(salida, n + ".png"), Buffer.from((await cmd("Page.captureScreenshot")).data, "base64"));
   return { cmd, js, medir, centro, dedos, tocar, foto, errores, texto: (s) => js(`document.querySelector(${JSON.stringify(s)}).textContent`), cerrar: () => { ws.close(); return fetch(`http://127.0.0.1:${puerto}/json/close/${t.id}`); } };
 }
-const N = (c) => `[data-nota="${c}"]`, A = (c) => `[data-acorde="${c}"]`, X = "[data-extra]";
+const N = (c) => `[data-midi="${60 + c}"]`, A = (c) => `[data-acorde="${c}"]`, X = "[data-extra]";
 const ARMONIA = ".modo button:nth-child(1)", MELODIA = ".modo button:nth-child(2)", REC = ".grabar", TOCAR = ".tocar", BPM = ".tempo-boton", CERRAR = ".hoja[open] [aria-label=Cerrar]";
 const resultados = [];
 const prueba = async (nombre, f) => { try { await f(); resultados.push([true, nombre]); console.log("✔", nombre); } catch (e) { resultados.push([false, nombre]); console.log("✖", nombre, "\n  ", e.message.split("\n").slice(0, 6).join("\n   ")); } };
@@ -83,7 +83,7 @@ async function interaccion() {
   const prendidas = () => p.js("[...document.querySelectorAll('.led.fundamental,.led.tercera,.led.quinta')].map(e=>+e.dataset.led)");
   await prueba("Armonía: solo los siete acordes de la escala, con nombre y símbolo", async () => {
     await p.foto("2-armonia"); assert.deepEqual(await p.js("[...document.querySelectorAll('[data-acorde]')].map(e=>e.textContent)"), ["Do", "Rem", "Mim", "Fa", "Sol", "Lam", "Si°"]);
-    assert.equal(await p.js("document.querySelectorAll('[data-acorde] .simbolo').length"), 7); assert.equal(await p.js("document.querySelectorAll('.led').length"), 12); assert.equal(await p.js("document.querySelectorAll('[data-extra],[data-nota]').length"), 0);
+    assert.equal(await p.js("document.querySelectorAll('[data-acorde] .simbolo').length"), 7); assert.equal(await p.js("document.querySelectorAll('.led').length"), 12); assert.equal(await p.js("document.querySelectorAll('[data-extra]').length"), 0);
   });
   await prueba("un acorde sigue hasta tocar otro o el centro, y prende sus luces", async () => {
     await ev(); await p.tocar(A(9)); await w(250); await p.foto("3-acorde"); assert.deepEqual(await ev(), ["on 2 1 57", "on 2 1 60", "on 2 1 64"]); assert.deepEqual(await prendidas(), [0, 4, 9]); assert.match(await p.texto(".explica"), /La fundamental.*Do tercera.*Mi quinta/);
@@ -109,15 +109,26 @@ async function interaccion() {
     await p.tocar(".centro"); await tonalidad(1, 1); await ev();
   });
   await p.tocar(MELODIA); await w(100); await p.foto("7-melodia");
-  await prueba("Melodía: los doce vértices responden con su nota", async () => {
-    await ev(); for (let c = 0; c < 12; c++) await p.tocar(N(c)); await w(250);
-    const e = await ev(); assert.deepEqual(e.filter((x) => x.startsWith("on")), Array.from({ length: 12 }, (_, c) => `on 0 0 ${60 + c}`)); assert.equal(e.filter((x) => x.startsWith("off")).length, 12);
+  await prueba("Melodía: las dos octavas del piano responden, cada tecla con su nota", async () => {
+    await ev(); for (let c = -5; c <= 19; c++) await p.tocar(N(c)); await w(250);
+    const e = await ev(); assert.deepEqual(e.filter((x) => x.startsWith("on")), Array.from({ length: 25 }, (_, c) => `on 0 0 ${55 + c}`)); assert.equal(e.filter((x) => x.startsWith("off")).length, 25);
+    assert.deepEqual(await p.js("[...document.querySelectorAll('.fila:last-child .propia')].map(e=>e.textContent)"), ["VSol", "VILa", "VIISi", "IDo", "IIRe", "IIIMi", "IVFa", "VSol"]);
+  });
+  await prueba("deslizar el dedo pasa de una tecla a otra; la rueda no toca notas", async () => {
+    await ev(); await p.dedos("touchStart", [N(0), 1]); await p.dedos("touchMove", [N(2), 1]); await p.dedos("touchMove", [N(4), 1]); await p.dedos("touchEnd"); await w(250);
+    const e = await ev(); assert.deepEqual(e.filter((x) => x.startsWith("on")), ["on 0 0 60", "on 0 0 62", "on 0 0 64"]); assert.equal(e.filter((x) => x.startsWith("off")).length, 3);
+    await p.tocar('[data-vertice="4"]'); await w(200); assert.deepEqual(await ev(), []);
+  });
+  await prueba("en Re mayor, Do y Fa quedan grises, y Do♯ y Fa♯ son de la escala", async () => {
+    await girar(-60); assert.match(await p.texto(".elegir-tono"), /Re mayor/); await p.foto("8-melodia-re");
+    assert.deepEqual(await p.js("[60,61,65,66].map(m=>document.querySelector(`[data-midi='${m}']`).classList.contains('propia'))"), [false, true, false, true]);
+    await girar(60); await ev();
   });
   await prueba("tres dedos a la vez en melodía, y se sueltan por separado", async () => {
-    await p.dedos("touchStart", [N(0), 1]); await p.dedos("touchStart", [N(0), 1], [N(4), 2]); await p.dedos("touchStart", [N(0), 1], [N(4), 2], [N(7), 3]); await w(200);
-    assert.equal(await p.js("document.querySelectorAll('.nota.suena').length"), 3);
-    await p.dedos("touchEnd", [N(0), 1]); await w(50); assert.equal(await p.js("document.querySelectorAll('.nota.suena').length"), 2);
-    await p.dedos("touchEnd"); await w(250); const e = await ev(); assert.equal(e.length, 6); assert.equal(await p.js("document.querySelectorAll('.nota.suena').length"), 0);
+    await p.dedos("touchStart", [N(0), 1]); await p.dedos("touchStart", [N(0), 1], [N(4), 2]); await p.dedos("touchStart", [N(0), 1], [N(4), 2], [N(9), 3]); await w(200);
+    assert.equal(await p.js("document.querySelectorAll('.tecla.suena').length"), 3);
+    await p.dedos("touchEnd", [N(0), 1]); await w(50); assert.equal(await p.js("document.querySelectorAll('.tecla.suena').length"), 2);
+    await p.dedos("touchEnd"); await w(250); const e = await ev(); assert.equal(e.length, 6); assert.equal(await p.js("document.querySelectorAll('.tecla.suena').length"), 0);
   });
   await prueba("teclado: Enter toca y suelta una nota; Atrás cierra el panel", async () => {
     await ev(); await p.js(`document.querySelector('${N(9)}').focus()`);
@@ -148,7 +159,7 @@ async function bases() {
     await p.tocar(TOCAR); await p.tocar(".cabecera .redondo"); await w(300); await p.tocar("[aria-label='Borrar esta base']"); await p.tocar(".bases li:first-child button"); await w(300);
   });
   await prueba("Melodía sobre la base: las luces siguen el acorde y la rueda queda fija hasta parar", async () => {
-    await p.tocar(MELODIA); await p.tocar(TOCAR); await w(150); await ev(); await p.tocar(N(2)); await w(50); await p.foto("14-melodia-sobre-base"); assert.match(await p.texto(".explica"), /fundamental/); assert.equal(await p.js("document.querySelectorAll('.led.quinta').length"), 1); assert.ok((await ev()).includes("on 0 0 62"));
+    await p.tocar(MELODIA); await p.tocar(TOCAR); await w(150); await ev(); await p.tocar(N(2)); await w(50); await p.foto("14-melodia-sobre-base"); assert.match(await p.texto(".explica"), /Re, grado II: fuera del acorde/); assert.equal(await p.js("document.querySelectorAll('.led.quinta').length"), 1); assert.deepEqual(await p.js("[...document.querySelectorAll('.fila:last-child .tecla:is(.fundamental,.tercera,.quinta) b')].map(e=>e.textContent)"), ["V", "I", "III", "V"]); assert.ok((await ev()).includes("on 0 0 62"));
     await girar(-60); assert.match(await p.texto(".explica"), /pará la base/); assert.equal(await hora(0), 0);
     await p.tocar(TOCAR); await w(250); await ev(); await w(900); assert.deepEqual(await ev(), [], "parar deja silencio");
     await girar(-60); assert.match(await p.texto(".elegir-tono"), /Re mayor/); assert.match(await p.texto(".tira"), /ReSim/); await p.tocar(TOCAR); await w(150); assert.ok((await ev()).includes("on 2 2 50"), "la base se transporta"); await p.tocar(TOCAR); await girar(60);
@@ -180,12 +191,12 @@ async function tamanos() {
   const { p } = await entrar({ guardado: { tonalidad: { tonica: 8, modo: "menor" }, vista: "armonia" } });
   for (const [n, an, al] of [["chico", 320, 568], ["moto", 360, 730], ["moto-chrome", 360, 660], ["tablet", 768, 1024], ["horizontal", 730, 340], ["pc", 1280, 800]]) await prueba(`entra en pantalla: ${n} ${an}×${al}`, async () => {
     await p.medir(an, al); await w(500);
-    const mirar = () => p.js(`(()=>{const f=[];for(const e of document.querySelectorAll('.app button,[data-nota],[data-acorde],[data-extra],.cartel,.explica')){const b=(e.querySelector('.cara')??e).getBoundingClientRect();if(b.left<-1||b.top<-1||b.right>innerWidth+1||b.bottom>innerHeight+1)f.push('afuera '+(e.getAttribute('aria-label')??e.className))}const b=[...document.querySelectorAll('.app > *')].map(e=>[e.className,e.getBoundingClientRect()]);b.forEach(([n,x],i)=>b.slice(i+1).forEach(([m,y])=>{if(Math.min(x.right,y.right)-Math.max(x.left,y.left)>20&&Math.min(x.bottom,y.bottom)-Math.max(x.top,y.top)>2)f.push(n+' pisa '+m)}));for(const e of document.querySelectorAll('.app button,.app span,.explica'))if(e.scrollWidth>e.clientWidth+1&&e.clientWidth&&!e.closest('.tira')&&!e.matches('.oculto'))f.push('texto cortado '+e.textContent);
-      for(const e of document.querySelectorAll('[data-nota],[data-acorde],[data-extra]')){const r=e.querySelector('.cara').getBoundingClientRect(),q=r.width/2*.92;for(let k=0;k<12;k++)if(document.elementFromPoint(r.x+r.width/2+q*Math.cos(k*Math.PI/6),r.y+r.height/2+q*Math.sin(k*Math.PI/6))?.closest('[role=button]')!==e)f.push('tapado '+e.getAttribute('aria-label'))}
-      for(const e of document.querySelectorAll('[role=button]')){const t=e.querySelector('text').getBoundingClientRect(),c=e.querySelector('.cara').getBoundingClientRect();if(t.width>c.width*.94)f.push('nombre ancho '+e.textContent)}return [...new Set(f)]})()`);
+    const mirar = () => p.js(`(()=>{const f=[];for(const e of document.querySelectorAll('.app button,.tecla,[data-acorde],[data-extra],.cartel,.explica')){const b=(e.querySelector('.cara')??e).getBoundingClientRect();if(b.left<-1||b.top<-1||b.right>innerWidth+1||b.bottom>innerHeight+1)f.push('afuera '+(e.getAttribute('aria-label')??e.className))}const b=[...document.querySelectorAll('.app > *')].map(e=>[e.className,e.getBoundingClientRect()]);b.forEach(([n,x],i)=>b.slice(i+1).forEach(([m,y])=>{if(Math.min(x.right,y.right)-Math.max(x.left,y.left)>20&&Math.min(x.bottom,y.bottom)-Math.max(x.top,y.top)>2)f.push(n+' pisa '+m)}));for(const e of document.querySelectorAll('.app button,.app span,.explica'))if(e.scrollWidth>e.clientWidth+1&&e.clientWidth&&!e.closest('.tira')&&!e.matches('.oculto'))f.push('texto cortado '+e.textContent);
+      for(const e of document.querySelectorAll('[data-acorde],[data-extra]')){const r=e.querySelector('.cara').getBoundingClientRect(),q=r.width/2*.92;for(let k=0;k<12;k++)if(document.elementFromPoint(r.x+r.width/2+q*Math.cos(k*Math.PI/6),r.y+r.height/2+q*Math.sin(k*Math.PI/6))?.closest('[role=button]')!==e)f.push('tapado '+e.getAttribute('aria-label'))}
+      for(const e of document.querySelectorAll('.tecla span'))if(e.offsetWidth>e.parentNode.offsetWidth)f.push('nombre ancho '+e.textContent);for(const e of document.querySelectorAll('svg [role=button]')){const t=e.querySelector('text').getBoundingClientRect(),c=e.querySelector('.cara').getBoundingClientRect();if(t.width>c.width*.94)f.push('nombre ancho '+e.textContent)}return [...new Set(f)]})()`);
     assert.deepEqual(await mirar(), []); await p.tocar(X); await w(200); await p.foto(`tam-${n}`); assert.deepEqual(await mirar(), [], "con acorde"); assert.ok(an > 700 || (await p.js("document.querySelector('.explica').offsetHeight")) <= 46, "la explicación pasa de dos líneas");
     const d = await p.centro(A(8)); console.log(`   botón ${d.w.toFixed(0)} px, letra de las luces ${(await p.js("parseFloat(getComputedStyle(document.querySelector('.led text')).fontSize)*document.querySelector('.cuerpo').getBoundingClientRect().width/378")).toFixed(1)} px`); assert.ok(d.w >= 40, `botones de ${d.w} px`);
-    await p.tocar(".centro"); await p.tocar(MELODIA); await w(100); assert.deepEqual(await mirar(), [], "Melodía"); await p.tocar(ARMONIA); await w(80);
+    await p.tocar(".centro"); await p.tocar(MELODIA); await w(300); assert.deepEqual(await mirar(), [], "Melodía"); await p.tocar(TOCAR); await w(300); await p.dedos("touchStart", [N(9), 1]); await w(150); await p.foto(`mel-${n}`); assert.deepEqual(await mirar(), [], "Melodía, tocando"); await p.dedos("touchEnd"); await p.tocar(TOCAR); { const b = await p.centro(".blanca"), n = await p.centro(".negra"), r = await p.centro(".cuerpo"); console.log(`   blanca ${b.w.toFixed(0)}×${b.h.toFixed(0)}, negra ${n.w.toFixed(0)} px, rueda ${r.w.toFixed(0)} px`); } await p.tocar(ARMONIA); await w(80);
   });
   await cerrar(p, "tamaños");
 }
@@ -211,6 +222,6 @@ async function sonido() {
   await p.cerrar();
 }
 const corte = setTimeout(() => { console.log("✖ se agotó el tiempo"); chromes.forEach((c) => c.kill()); process.exit(1); }, 90_000);
-try { await Promise.all([interaccion(), bases(), tamanos(), (process.env.FRENO ? null : sonido())]); } catch (e) { console.log("✖", e); resultados.push([false, "corrida"]); } finally { clearTimeout(corte); chromes.forEach((c) => c.kill()); servidor.close(); }
+try { const partes = { interaccion, bases, tamanos, ...(process.env.FRENO ? {} : { sonido }) }, solo = process.env.PARTES?.split(","); await Promise.all(Object.entries(partes).filter(([n]) => !solo || solo.includes(n)).map(([, f]) => f())); } catch (e) { console.log("✖", e); resultados.push([false, "corrida"]); } finally { clearTimeout(corte); chromes.forEach((c) => c.kill()); servidor.close(); }
 console.log(`${resultados.filter(([b]) => b).length} bien, ${resultados.filter(([b]) => !b).length} mal`);
 process.exit(resultados.every(([b]) => b) ? 0 : 1);

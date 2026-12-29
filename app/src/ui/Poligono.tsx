@@ -4,16 +4,16 @@ import { type Funcion, SENTIDO } from "../core/funciones.ts";
 import { Mecanismo } from "../core/mecanismo.ts";
 import { type Clase, type Nombre, type Notacion, clase, texto } from "../core/notas.ts";
 import { type Tonalidad, grado } from "../core/tonalidad.ts";
+import { Grado, ROMANOS } from "./Grado.tsx";
 import { Simbolo } from "./Simbolos.tsx";
 
-const C = 200, R_NOTA = 145, R_LED = 104, R_NOMBRE = 81, R_AFUERA = 206, R_BOTON = 31;
+const C = 200, R_NOTA = 145, R_LED = 100, R_NOMBRE = 76, R_LED_MAPA = 88, R_AFUERA = 206, R_BOTON = 31;
 const punto = (i: number, r: number): [number, number] => {
   const a = ((i * 30 - 90) * Math.PI) / 180;
   return [C + r * Math.cos(a), C + r * Math.sin(a)];
 };
 const en = (i: number, r: number) => punto(i, r).map((v) => v.toFixed(1)).join(" ");
 const DOCE = Array.from({ length: 12 }, (_, i) => i);
-const ROMANOS = ["I", "II", "III", "IV", "V", "VI", "VII"];
 /** Marcas del borde: una larga por nota y cinco cortas entre medio. */
 const GRADUACION = Array.from({ length: 72 }, (_, i) => `M${en(i / 6, i % 6 ? 182 : 178)}L${en(i / 6, 187)}`).join("");
 /** Con cuánto movimiento, en grados, un toque pasa a ser un giro. */
@@ -52,13 +52,12 @@ export interface PropsPoligono {
   tonalidad: Tonalidad;
   nombres: readonly Nombre[];
   notacion: Notacion;
-  /** Los acordes de la escala, o null en modo melodía. */
+  /** Los acordes de la escala, o null en Melodía: ahí la rueda es un mapa y se toca en el piano. */
   botones: readonly Boton[] | null;
   /** En menor, el quinto grado mayor: va por fuera, junto al menor. */
   extra: Boton | null;
   /** Lo que suena como armonía. */
   acorde: Acorde | null;
-  sonando: ReadonlySet<Clase>;
   centro: { grande: string; chico: string };
   /** Mientras algo suena o se graba, la rueda no gira. */
   bloqueada: boolean;
@@ -66,7 +65,6 @@ export interface PropsPoligono {
   /** La persona giró la rueda: la nota que quedó arriba es la tónica nueva. */
   elegirTonica(c: Clase): void;
   tocarCentro(): void;
-  tocarNota(c: Clase): void; soltarNota(c: Clase): void;
   tocarAcorde(a: Acorde): void;
 }
 /** El ángulo más cercano al actual que deja esa nota arriba. */
@@ -157,7 +155,7 @@ export function Poligono(p: PropsPoligono) {
   };
   const centro = girando ? { grande: texto(p.nombres[arriba]!, p.notacion), chico: agarrado ? "soltá para elegir" : "" } : p.centro;
   return (
-    <svg ref={svg} className={["poligono", agarrado && "agarrado", girando && "girando", p.bloqueada && "bloqueada"].filter(Boolean).join(" ")} viewBox="0 -32 400 440" role="group" aria-label={p.botones ? "Los acordes de la escala" : "Las doce notas"}
+    <svg ref={svg} className={["poligono", !p.botones && "mapa", agarrado && "agarrado", girando && "girando", p.bloqueada && "bloqueada"].filter(Boolean).join(" ")} viewBox="0 -32 400 440" role="group" aria-label={p.botones ? "Los acordes de la escala" : "Las doce notas"}
       onPointerDown={agarrar} onPointerMove={arrastrar} onPointerUp={largar} onPointerCancel={(e) => largar(e, true)} onLostPointerCapture={(e) => { if (e.target === e.currentTarget) largar(e, true); }}>
       <circle className="cuerpo" cx={C} cy={C} r={189} />
       <g className="disco">
@@ -167,8 +165,8 @@ export function Poligono(p: PropsPoligono) {
           const nota = papelDe(c), nombre = texto(nota?.nombre ?? p.nombres[c]!, p.notacion);
           return (
             <g key={`l${c}`} className={`led ${nota?.papel ?? ""}`} data-led={c} aria-hidden="true">
-              <circle className="halo" cx={punto(c, R_LED)[0]} cy={punto(c, R_LED)[1]} r={13} /><circle className="luz" cx={punto(c, R_LED)[0]} cy={punto(c, R_LED)[1]} r={nota ? 7 : 5} />
-              <g transform={`translate(${en(c, R_NOMBRE)})`}><g className="derecho"><text y={4.5}>{nombre}</text></g></g>
+              <g transform={`translate(${en(c, p.botones ? R_LED : R_LED_MAPA)})`}><g className="derecho"><Grado grado={grado(p.tonalidad, c)} papel={nota?.papel} r={p.botones ? 11 : 19} /></g></g>
+              {(p.botones || (nota && !grado(p.tonalidad, c))) && <g transform={`translate(${en(c, p.botones ? R_NOMBRE : 62)})`}><g className="derecho"><text className="nombre" y={4.5}>{nombre}</text></g></g>}
             </g>
           );
         })}
@@ -176,20 +174,18 @@ export function Poligono(p: PropsPoligono) {
           <g key={`g${c}`} className={`paso ${c === arriba ? "elegida" : ""}`} transform={`translate(${en(c, R_NOTA)})`}><g className="derecho"><circle className="cara" r={R_BOTON} /><text y={7}>{texto(p.nombres[c]!, p.notacion)}</text></g></g>
         )) : p.botones ? <>{p.botones.map((b) => boton(b, b.acorde.raiz, false))}{p.extra && boton(p.extra, p.extra.acorde.raiz, true)}</>
         : DOCE.map((c) => {
-          const g = grado(p.tonalidad, c), nombre = texto(p.nombres[c]!, p.notacion), nota = papelDe(c);
+          const propia = grado(p.tonalidad, c) !== null, nombre = texto(papelDe(c)?.nombre ?? p.nombres[c]!, p.notacion);
           return (
-            <Tecla key={c} i={c} datos={{ "data-nota": c }} r={R_NOTA} nombre={[nombre, g ? `grado ${ROMANOS[g - 1]}` : "fuera de la escala", nota && `${nota.papel} del acorde`].filter(Boolean).join(", ")} apretada={p.sonando.has(c)}
-              clase={["nota", g ? "propia" : "ajena", p.sonando.has(c) && "suena"].filter(Boolean).join(" ")}
-              alApretar={() => p.tocarNota(c)} alSoltar={() => p.soltarNota(c)}>
-              <g className="ficha"><circle className="cara" r={R_BOTON} /><text y={7} style={{ fontSize: letra(nombre, 20) }}>{nombre}</text></g>
-            </Tecla>
+            <g key={c} className={`vertice ${propia ? "propia" : "ajena"}`} data-vertice={c} transform={`translate(${en(c, R_NOTA)})`}>
+              <circle className="cara" r={propia ? 35 : 9} />{propia && <g className="derecho"><text y={9} style={{ fontSize: letra(nombre, 27) }}>{nombre}</text></g>}
+            </g>
           );
         })}
       </g>
       <path className="flecha" d={`M${en(4.15, 199)}A199 199 0 0 1 ${en(4.9, 199)}M${en(4.33, 205)}L${en(4.15, 199)}L${en(4.3, 191)}M${en(4.72, 205)}L${en(4.9, 199)}L${en(4.75, 191)}`} />
-      <g className="cartel" aria-hidden="true"><path d="M147 -31h106a9 9 0 0 1 9 9v13a9 9 0 0 1-9 9H215L200 20 185 0h-38a9 9 0 0 1-9-9v-13a9 9 0 0 1 9-9z" /><text x={C} y={-9.500}>Tónica</text></g>
+      <g className="cartel" aria-hidden="true"><path d="M147 -31h106a9 9 0 0 1 9 9v13a9 9 0 0 1-9 9H215L200 20 185 0h-38a9 9 0 0 1-9-9v-13a9 9 0 0 1 9-9z" /><text x={C} y={p.botones ? -9.5 : -8}>Tónica</text></g>
       <g className="centro" aria-hidden="true">
-        <text y={centro.chico ? 201 : 212} x={C} style={{ fontSize: centro.grande.length > 5 ? 27 : centro.grande.length > 4 ? 31 : 40 }}>{centro.grande}</text>
+        <text y={centro.chico ? 201 : 212} x={C} style={{ fontSize: (centro.grande.length > 5 ? 27 : centro.grande.length > 4 ? 31 : 40) * (p.botones ? 1 : 1.15) }}>{centro.grande}</text>
         <text y={225} x={C} className="chico">{centro.chico}</text>
       </g>
     </svg>

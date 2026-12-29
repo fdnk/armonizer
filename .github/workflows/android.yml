@@ -124,7 +124,7 @@ jobs:
           **Instalar:** descargá \`armonizer.apk\` en el teléfono y abrilo. Si ya la tenías, se actualiza y conserva tus bases.
 
           - **Armonía:** grabá una base con los siete acordes de la escala. Se cierra sola al compás y se repite.
-          - **Melodía:** tocá encima; las luces marcan las notas del acorde que suena.
+          - **Melodía:** tocá encima en un piano de dos octavas. Los números son los grados de la escala; en dorado, las notas del acorde que suena.
           - Girar la rueda cambia la tonalidad.
 
           Versión $VERSION, compilada el $(TZ=America/Argentina/Buenos_Aires date +'%d/%m/%Y a las %H:%M') (hora de Argentina). También se puede usar en la [web](https://fdnk.github.io/armonizer/).

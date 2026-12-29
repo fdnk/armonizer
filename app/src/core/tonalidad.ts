@@ -37,12 +37,3 @@ export function nombres(t: Tonalidad): Nombre[] {
   const bemoles = deEscala.some((x) => x.alteracion < 0);
   return Array.from({ length: 12 }, (_, c) => deEscala.find((x) => claseDe(x) === c) ?? escribir(c, bemoles));
 }
-
-const MIDI_MAS_GRAVE = 57;
-/**
- * Registro de la melodía: la tónica cae entre La3 y Sol♯4 y las otras notas suben desde ella,
- * así recorrer el polígono desde la tónica siempre suena ascendente.
- */
-export function midiMelodia(t: Tonalidad, c: Clase): number {
-  return MIDI_MAS_GRAVE + clase(t.tonica - MIDI_MAS_GRAVE) + clase(c - t.tonica);
-}

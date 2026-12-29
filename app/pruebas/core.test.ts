@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { SIMBOLO, acordeSobre, armonizar, midiAcorde } from "../src/core/acordes.ts";
 import { clase, claseDe, texto } from "../src/core/notas.ts";
-import { INTERVALOS, type Modo, type Tonalidad, escala, grado, midiMelodia, nombres, transponer } from "../src/core/tonalidad.ts";
+import { INTERVALOS, type Modo, type Tonalidad, escala, grado, nombres, transponer } from "../src/core/tonalidad.ts";
 
 const TODAS: Tonalidad[] = (["mayor", "menor"] as const).flatMap((modo: Modo) => Array.from({ length: 12 }, (_, tonica) => ({ tonica, modo })));
 const mayor = (tonica: number): Tonalidad => ({ tonica, modo: "mayor" });
@@ -83,13 +83,6 @@ test("las cinco notas cromáticas ofrecen un acorde mayor experimental de escrit
   }
   assert.equal(notas(mayor(0), 3), "E♭ G B♭");
 });
-test("registro: la melodía sube desde la tónica y el acorde coincide con sus clases", () => {
-  for (const t of TODAS) {
-    const m = escala(t).map((c) => midiMelodia(t, c));
-    assert.ok(m.every((x, i) => i === 0 || x > m[i - 1]!));
-    assert.ok(m[0]! >= 57 && m[0]! <= 68);
-    for (let c = 0; c < 12; c++) assert.equal(clase(midiMelodia(t, c)), c);
-    for (const a of armonizar(t, true)) assert.deepEqual(midiAcorde(a).map(clase), a.notas.map((x) => x.clase));
-  }
-  assert.equal(midiMelodia(mayor(0), 0), 60);
+test("registro: el acorde coincide con sus clases", () => {
+  for (const t of TODAS) for (const a of armonizar(t, true)) assert.deepEqual(midiAcorde(a).map(clase), a.notas.map((x) => x.clase));
 });

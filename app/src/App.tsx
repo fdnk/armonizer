@@ -6,13 +6,15 @@ import type { EstadoAudio, Instrumento, Motor } from "./audio/motor.ts";
 import { type Acorde, acordeSobre, midiAcorde } from "./core/acordes.ts";
 import { type Funcion, SENTIDO, funcionDe } from "./core/funciones.ts";
 import { type Clase, clase, texto } from "./core/notas.ts";
-import { type Modo, type Tonalidad, escala, grado, midiMelodia, nombreTonica, nombres } from "./core/tonalidad.ts";
+import { type Modo, type Tonalidad, escala, grado, nombreTonica, nombres } from "./core/tonalidad.ts";
 import { compas } from "./core/pulso.ts";
 import { type EventoAcorde, acordeDeEvento } from "./core/progresion.ts";
 import { type Preferencias, guardar, leer } from "./preferencias.ts";
 import { DIBUJOS, Hoja, Icono, Marca, Opciones } from "./ui/Piezas.tsx";
 import { PanelMetronomo } from "./ui/PanelMetronomo.tsx";
 import { Pulsos } from "./ui/Pulsos.tsx";
+import { ROMANOS } from "./ui/Grado.tsx";
+import { Piano } from "./ui/Piano.tsx";
 import { type Boton, Poligono } from "./ui/Poligono.tsx";
 import { Emblema } from "./ui/Simbolos.tsx";
 import { Tira } from "./ui/Tira.tsx";
@@ -24,7 +26,6 @@ const INSTRUMENTOS: { valor: Instrumento; nombre: string }[] = [
 const ESTADO: Record<EstadoAudio, string> = {
   "no-inicializado": "Apagado", cargando: "Cargando…", listo: "", pausado: "En pausa", error: "Reintentar",
 };
-const ORDINAL = ["primera", "segunda", "tercera", "cuarta", "quinta", "sexta", "séptima"];
 const FUNCIONES = Object.keys(SENTIDO) as Funcion[];
 /** El volumen se maneja con las teclas del teléfono; adentro queda margen para varias notas juntas. */
 const VOLUMEN = 0.8;
@@ -40,10 +41,9 @@ export function App({ motor, interprete }: { motor: Motor; interprete: Interpret
   const [entrado, setEntrado] = useState(false);
   const [hoja, setHoja] = useState<"tonalidad" | "instrumento" | "mas" | "metronomo" | "modo" | null>(null);
   const [acorde, setAcorde] = useState<Acorde | null>(null);
-  const [apretadas, setApretadas] = useState<readonly Clase[]>([]);
+  /** Las notas del piano que están apretadas, en el orden en que se tocaron. */
+  const [apretadas, setApretadas] = useState<readonly number[]>([]);
   const [aviso, setAviso] = useState<Aviso>({ tipo: "inicio" });
-  /** Con qué midi empezó cada nota apretada: se suelta esa aunque la tonalidad haya cambiado. */
-  const midis = useRef(new Map<Clase, number[]>());
 
   const { tonalidad, vista, notacion } = pref, armonia = vista === "armonia";
   const escritos = useMemo(() => nombres(tonalidad), [tonalidad]);
@@ -84,7 +84,7 @@ export function App({ motor, interprete }: { motor: Motor; interprete: Interpret
     } catch (e) { setEstado("error"); setError(e instanceof Error ? e.message : String(e)); }
   }
   const { terminar: terminarBase, parar: pararBase } = acomp;
-  const soltarTodo = useCallback(() => { terminarBase(false); pararBase(); metronomo.parar(); setMarcando(false); interprete.callar(); midis.current.clear(); setApretadas([]); setAcorde(null); }, [interprete, metronomo, terminarBase, pararBase]);
+  const soltarTodo = useCallback(() => { terminarBase(false); pararBase(); metronomo.parar(); setMarcando(false); interprete.callar(); setApretadas([]); setAcorde(null); }, [interprete, metronomo, terminarBase, pararBase]);
   // La grabación puede cerrarse sola, al final del compás.
   useEffect(() => {
     if (acomp.grabando) return;
@@ -110,18 +110,14 @@ export function App({ motor, interprete }: { motor: Motor; interprete: Interpret
   }
 
   // ——— Tocar ———
-  function tocarNota(c: Clase) {
-    const midi = midiMelodia(tonalidad, c);
+  function tocarNota(midi: number) {
     interprete.tocar("melodia", midi);
-    midis.current.set(c, [...(midis.current.get(c) ?? []), midi]);
-    setApretadas((a) => [...a, c]);
-    setAviso({ tipo: "nota", clase: c });
+    setApretadas((a) => [...a, midi]);
+    setAviso({ tipo: "nota", clase: clase(midi) });
   }
-  function soltarNota(c: Clase) {
-    const midi = midis.current.get(c)?.shift();
-    if (midi === undefined) return;
+  function soltarNota(midi: number) {
     interprete.soltar("melodia", midi);
-    setApretadas((a) => { const i = a.indexOf(c); return a.filter((_, k) => k !== i); });
+    setApretadas((a) => { const i = a.indexOf(midi); return a.filter((_, k) => k !== i); });
   }
   function sonar(a: Acorde | null) {
     interprete.sonarAcorde(a ? midiAcorde(a) : []);
@@ -172,9 +168,9 @@ export function App({ motor, interprete }: { motor: Motor; interprete: Interpret
     const boton = (a: Acorde): Boton => ({ acorde: a, nombre: nombrarAcorde(a), funcion: funcionDe(a, tonalidad.modo) });
     return { botones: escala(tonalidad).map((c) => boton(acordeSobre(tonalidad, c))), extra: tonalidad.modo === "menor" ? boton(acordeSobre(tonalidad, tonalidad.tonica + 7, true)) : null };
   }, [tonalidad, notacion]);
-  const ultima = apretadas.at(-1);
+  const tocada = apretadas.at(-1), ultima = tocada === undefined ? undefined : clase(tocada);
   const centro = acomp.cuenta ? { grande: String(acomp.cuenta), chico: "preparate" }
-    : ultima !== undefined ? { grande: texto(escritos[ultima]!, notacion), chico: sonante ? `sobre ${nombrarAcorde(sonante)}` : grado(tonalidad, ultima) ? `${ORDINAL[grado(tonalidad, ultima)! - 1]} nota` : "de paso" }
+    : ultima !== undefined ? { grande: texto(escritos[ultima]!, notacion), chico: sonante ? `sobre ${nombrarAcorde(sonante)}` : grado(tonalidad, ultima) ? `grado ${ROMANOS[grado(tonalidad, ultima)! - 1]}` : "de paso" }
     : acorde ? { grande: nombrarAcorde(acorde), chico: "■ cortar" }
     : sonante ? { grande: nombrarAcorde(sonante), chico: sonante.calidad }
     : { grande: texto(nombreTonica(tonalidad), notacion), chico: tonalidad.modo };
@@ -197,27 +193,29 @@ export function App({ motor, interprete }: { motor: Motor; interprete: Interpret
     if (acomp.cerrando) return <p>Se completa el compás y vuelve a empezar.</p>;
     if (acomp.grabando) return <p>Compás <b>{acomp.compasActual}</b>. {acomp.parcial.length ? "Para cerrar, tocá Terminar cerca del final del compás." : "Tocá los acordes."}</p>;
     // Con un acorde sonando, cada nota de la melodía se explica en relación con él.
-    const melodia = aviso.tipo === "nota" && sonante ? aviso.clase : null;
-    if (aviso.tipo === "acorde" || (sonante && melodia !== null)) {
-      const a = aviso.tipo === "acorde" ? aviso.acorde : sonante!, comun = a.notas.find((n) => n.clase === melodia), f = funcionDe(a, tonalidad.modo);
+    if (aviso.tipo === "nota" && sonante) {
+      const comun = sonante.notas.find((n) => n.clase === aviso.clase), g = grado(tonalidad, aviso.clase);
+      return <p><b>{texto((comun?.nombre ?? escritos[aviso.clase])!, notacion)}</b>{comun ? `${g ? `, grado ${ROMANOS[g - 1]}` : ""}: es la ${comun.papel} de ${nombrarAcorde(sonante)}.` : g ? `, grado ${ROMANOS[g - 1]}: fuera del acorde, crea tensión.` : ": fuera de la escala y del acorde, tensión."}</p>;
+    }
+    if (aviso.tipo === "acorde") {
+      const a = aviso.acorde, f = funcionDe(a, tonalidad.modo);
       return (<>
         <p className="notas-acorde">{a.notas.map((n) => <span key={n.papel} className={n.papel}><b>{texto(n.nombre, notacion)}</b> {n.papel}</span>)}</p>
-        <p>{melodia !== null ? <><b>{texto((comun?.nombre ?? escritos[melodia])!, notacion)}</b> {comun ? `es la ${comun.papel} del acorde.` : grado(tonalidad, melodia) ? "no está en el acorde: crea tensión." : "no está en el acorde ni en la escala."}</>
-          : f ? <span className="sentido"><Emblema de={f} />{SENTIDO[f].frase}</span> : "Fuera de la escala: un acorde de color."}</p>
+        <p>{f ? <span className="sentido"><Emblema de={f} />{SENTIDO[f].frase}</span> : "Fuera de la escala: un acorde de color."}</p>
       </>);
     }
     if (aviso.tipo === "nota") {
       const g = grado(tonalidad, aviso.clase), n = texto(escritos[aviso.clase]!, notacion);
-      return <p>{g ? <><b>{n}</b> es la {ORDINAL[g - 1]} nota de {nombrar(tonalidad)}.</> : <><b>{n}</b> está fuera de la escala. Probala de paso, entre dos notas claras.</>}</p>;
+      return <p>{g ? <><b>{n}</b> es el grado {ROMANOS[g - 1]} de {nombrar(tonalidad)}.</> : <><b>{n}</b>: fuera de la escala. Probala de paso.</>}</p>;
     }
-    if (acomp.sonido && !armonia) return <p>Tocá encima. Las luces marcan las notas del acorde.</p>;
-    if (aviso.tipo === "transporte") return <p>Ahora la tónica es <b>{texto(nombreTonica(tonalidad), notacion)}</b>. La base se mudó con la rueda.</p>;
+    if (acomp.sonido && !armonia) return <p>En dorado, las notas del acorde que suena.</p>;
+    if (aviso.tipo === "transporte") return <p>Ahora la tónica es <b>{texto(nombreTonica(tonalidad), notacion)}</b>. {armonia ? "La base se mudó con la rueda." : "La base cambió también."}</p>;
     return armonia ? <p>Tocá un acorde. Sigue sonando hasta que toques otro.</p>
-      : <p>Las notas claras forman la escala de <b>{nombrar(tonalidad)}</b>.</p>;
+      : <p>Las teclas con número son la escala.</p>;
   }
 
   return (<>
-    <main className="app" inert={!entrado}>
+    <main className={`app ${vista}`} inert={!entrado}>
       <header className="cabecera">
         <Opciones titulo="Pantalla" clase="modo" valor={vista} alElegir={elegirVista} inactivo={acomp.grabando} opciones={[{ valor: "armonia", texto: "Armonía" }, { valor: "melodia", texto: "Melodía" }]} />
         <button type="button" className="redondo" aria-label="Bases guardadas y ajustes" disabled={acomp.grabando} onClick={() => setHoja("mas")}><Icono d={DIBUJOS.mas} /></button>
@@ -228,11 +226,12 @@ export function App({ motor, interprete }: { motor: Motor; interprete: Interpret
           : <button type="button" className={`ficha-boton estado ${estado}`} title={error} disabled={estado !== "error"} onClick={() => void empezar()}>{ESTADO[estado]}</button>}
       </div>
       <div className="escena"><div className="dial">
-        <Poligono tonalidad={tonalidad} nombres={escritos} notacion={notacion} botones={armonia ? botones : null} extra={extra} acorde={sonante} sonando={new Set(apretadas)} centro={centro}
+        <Poligono tonalidad={tonalidad} nombres={escritos} notacion={notacion} botones={armonia ? botones : null} extra={extra} acorde={sonante} centro={centro}
           bloqueada={bloqueada} alIntentarGirar={() => setAviso({ tipo: "bloqueo" })} elegirTonica={girarHasta} tocarCentro={() => { if (acorde) { sonar(null); setAviso({ tipo: "inicio" }); } }}
-          tocarNota={tocarNota} soltarNota={soltarNota} tocarAcorde={tocarAcorde} />
+          tocarAcorde={tocarAcorde} />
       </div></div>
       <div className="explica" aria-live="polite">{explicacion()}</div>
+      {!armonia && <Piano tonalidad={tonalidad} nombres={escritos} notacion={notacion} acorde={sonante} sonando={new Set(apretadas)} tocar={tocarNota} soltar={soltarNota} />}
       {tira()}
       <div className="transporte">
         {acomp.grabando
